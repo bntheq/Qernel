@@ -60,6 +60,30 @@ sha256sum "$backup" > "$backup.sha256" || abort "Boot backup checksum could not 
 sync
 ui_print "Verified boot backup: $backup"
 
-# Preserve the original ramdisk, DTB, DTBO, and command line. Only boot is written.
+# Preserve the original ramdisk, DTB and DTBO. Enable cgroup pressure tracking
+# by removing only the known standalone stock disable flag, without touching
+# unrelated kernel command-line settings. The original image is backed up.
+header="$SPLITIMG/header"
+[ -s "$header" ] || abort "Boot header unavailable; no partition written."
+[ "$(grep -c '^cmdline=' "$header")" = 1 ] || abort "Unexpected boot command line; no partition written."
+if ! awk '
+  /^cmdline=/ {
+    line=substr($0,9); count=split(line, args, /[[:space:]]+/); result=""
+    for (i=1; i<=count; i++) {
+      if (args[i]=="cgroup_disable=pressure") continue
+      if (args[i] ~ /^cgroup_disable=/ && args[i] ~ /pressure/) exit 42
+      if (args[i] ~ /^psi=/ && args[i]!="psi=1") exit 43
+      if (args[i]!="") result=result (length(result)?" ":"") args[i]
+    }
+    print "cmdline=" result
+    next
+  }
+  { print }
+' "$header" > "$header.qernel"; then
+  rm -f "$header.qernel"
+  abort "Unknown pressure command-line override. No partition written."
+fi
+mv "$header.qernel" "$header" || abort "Could not update boot command line"
+ui_print "Global PSI and per-cgroup pressure tracking enabled in Qernel configuration."
 flash_boot
 
