@@ -35,7 +35,8 @@ flash_boot() {
 
 class InstallerTests(unittest.TestCase):
     def run_case(self, *, prop=True, patch=True, kernel=True, boot=True, checksum=True,
-                 storage=True, mount=True, copy_failure=False, compare_failure=False):
+                 storage=True, mount=True, copy_failure=False, compare_failure=False,
+                 cmdline="androidboot.hardware=qcom cgroup_disable=pressure loop.max_part=7"):
         with tempfile.TemporaryDirectory(prefix="qernel-recovery-test-") as root:
             p = Path(root)
             for name in ("tools", "split_img", "system", "proc"):
@@ -59,6 +60,7 @@ class InstallerTests(unittest.TestCase):
                 b"Linux version 4.14.357-SuperPotato/8132efb8\n" if kernel
                 else b"Linux version 4.14.357-unknown\n"
             )
+            (p / "split_img/header").write_text("name=test\ncmdline=" + cmdline + "\nos_version=16.0.0\n")
             # Redirect only literal absolute test paths, leaving installer logic intact.
             source = SOURCE
             for prefix in ("/system", "/product", "/proc/mounts", "/data/media"):
@@ -76,6 +78,7 @@ class InstallerTests(unittest.TestCase):
                 self.assertEqual((p / "flash-marker").read_text().strip(), "boot")
                 self.assertEqual(len(backups), 1)
                 self.assertEqual(backups[0].read_bytes(), b"original image sample")
+                self.assertIn("cmdline=androidboot.hardware=qcom loop.max_part=7", (p / "split_img/header").read_text())
             else:
                 self.assertFalse(flashed, result.stdout + result.stderr)
                 self.assertFalse(list((p / "data/media/0/Download/Qernel-Backup").glob("*.partial")))
@@ -83,6 +86,12 @@ class InstallerTests(unittest.TestCase):
 
     def test_good(self):
         self.assertEqual(self.run_case(), 0)
+
+    def test_unknown_pressure_override(self):
+        self.assertEqual(self.run_case(cmdline="androidboot.hardware=qcom cgroup_disable=pressure,memory loop.max_part=7"), 83)
+
+    def test_psi_disabled_override(self):
+        self.assertEqual(self.run_case(cmdline="androidboot.hardware=qcom psi=0 loop.max_part=7"), 83)
 
     def test_wrong_rom(self):
         self.assertEqual(self.run_case(prop=False), 83)
