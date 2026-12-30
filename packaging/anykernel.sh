@@ -9,7 +9,7 @@ do.cleanup=1
 do.cleanuponabort=0
 device.name1=surya
 supported.versions=16
-supported.patchlevels=2026-12
+supported.patchlevels=2026-12 - 2026-12
 supported.vendorpatchlevels=
 '; }
 
@@ -21,12 +21,17 @@ PATCH_VBMETA_FLAG=0;
 
 # This package is for the exact reference Lunaris build, not arbitrary ROMs.
 reference_match=0
+reference_patch=0
 for props in /system/build.prop /system/system/build.prop /system_root/system/build.prop /product/build.prop /system_ext/build.prop /system_ext/etc/build.prop; do
   [ -f "$props" ] || continue
   if grep -qxE 'ro\.(build|system\.build)\.date\.utc=1798542997' "$props"; then
     reference_match=1
   fi
+  if grep -qxE 'ro\.build\.version\.security_patch=2026-12-01' "$props"; then
+    reference_patch=1
+  fi
 done
+[ "$reference_patch" = 1 ] || abort "December 2026 security patch could not be verified. No partition written."
 [ "$reference_match" = 1 ] || abort "Lunaris 3.15 reference build could not be verified. No partition written."
 
 cd "$AKHOME" || abort "Installer directory missing"
@@ -57,3 +62,4 @@ ui_print "Verified boot backup: $backup"
 
 # Preserve the original ramdisk, DTB, DTBO, and command line. Only boot is written.
 flash_boot
+
