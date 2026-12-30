@@ -1,0 +1,15 @@
+{
+  "reference_boot_sha256": "4b5652d39667d5e6ac641b54e22ebdf0485b23a87c32a64e81fce12c226eebf8",
+  "installer_sha256": "6acfcead80661d18ee24afd830c84bd7fe015fc8dc23d7f2711ff452b03f9979",
+  "kernel_sha256": "3f556a2cefff7e078b39ab9a6ec5a8b4600b080c1ec0f0fe7790c97d8ba8b78c",
+  "repacked_boot_sha256": "531495c4a4d5304bc8a8a292d75964a36dee9101fd267fd878acb692f9a5bfba",
+  "original_boot_bytes": 134217728,
+  "repacked_boot_bytes": 134217728,
+  "original_cmdline": "androidboot.hardware=qcom service_locator.enable=1 lpm_levels.sleep_disabled=1 loop.max_part=7 cgroup_disable=pressure androidboot.init_fatal_reboot_target=recovery",
+  "repacked_cmdline": "androidboot.hardware=qcom service_locator.enable=1 lpm_levels.sleep_disabled=1 loop.max_part=7 androidboot.init_fatal_reboot_target=recovery",
+  "unchanged_payloads": {
+    "dtb": "9f44dd9d69ebd798742b596373863e44147c6cdf0c1bb1599b2c1131c78b6fe7",
+    "ramdisk.cpio": "3a659f6f56eaef411519bed4cb95be5e23cfdb61d1e59532162fe2c570ea2aa3"
+  },
+  "test": "actual pinned magiskboot unpack/repack/unpack via QEMU; no real device boot or partition write"
+}

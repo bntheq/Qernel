@@ -1,0 +1,8 @@
+{
+  "reference_modules": 0,
+  "stock_certificates_found": 0,
+  "trusted_certificate_digests": [],
+  "static_checks_pass": true,
+  "modules": [],
+  "note": "This tests signature authenticity and imported CRC compatibility, not actual driver loading."
+}

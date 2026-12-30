@@ -1,0 +1,731 @@
+diff --git a/Makefile b/Makefile
+index 7960b6413..ba8a71af5 100644
+--- a/Makefile
++++ b/Makefile
+@@ -559,7 +559,8 @@ CLANG_FLAGS	+= $(call cc-option, -Wno-misleading-indentation)
+ CLANG_FLAGS	+= $(call cc-option, -Wno-bool-operation)
+ CLANG_FLAGS	+= $(call cc-option, -Wno-int-conversion)
+ CLANG_FLAGS	+= $(call cc-option, -Wno-unsequenced)
+-CLANG_FLAGS	+= $(call cc-option, -opaque-pointers)
++# LLVM 15+ uses opaque pointers by default. Do not pass the obsolete
++# flag: newer Clang may interpret it as -o paque-pointers.
+ KBUILD_CFLAGS	+= $(CLANG_FLAGS)
+ KBUILD_AFLAGS	+= $(CLANG_FLAGS)
+ export CLANG_FLAGS
+diff --git a/arch/arm64/lib/clear_page.S b/arch/arm64/lib/clear_page.S
+index 931dd4be6..d770368e0 100644
+--- a/arch/arm64/lib/clear_page.S
++++ b/arch/arm64/lib/clear_page.S
+@@ -37,4 +37,3 @@ SYM_FUNC_START_PI(clear_page)
+ 	b.ne	2b
+ 	ret
+ SYM_FUNC_END_PI(clear_page)
+-EXPORT_SYMBOL(clear_page)
+diff --git a/arch/arm64/lib/clear_user.S b/arch/arm64/lib/clear_user.S
+index 2827fddc3..eaedf6738 100644
+--- a/arch/arm64/lib/clear_user.S
++++ b/arch/arm64/lib/clear_user.S
+@@ -52,4 +52,3 @@ USER(7f, sttrb	wzr, [x2, #-1])
+ 9:	sub	x0, x2, x0
+ 	ret
+ SYM_FUNC_END(__arch_clear_user)
+-EXPORT_SYMBOL(__arch_clear_user)
+diff --git a/arch/arm64/lib/copy_from_user.S b/arch/arm64/lib/copy_from_user.S
+index 0f8a3a9e3..1bf3ec152 100644
+--- a/arch/arm64/lib/copy_from_user.S
++++ b/arch/arm64/lib/copy_from_user.S
+@@ -59,7 +59,6 @@ SYM_FUNC_START(__arch_copy_from_user)
+ 	mov	x0, #0				// Nothing to copy
+ 	ret
+ SYM_FUNC_END(__arch_copy_from_user)
+-EXPORT_SYMBOL(__arch_copy_from_user)
+ 
+ 	.section .fixup,"ax"
+ 	.align	2
+diff --git a/arch/arm64/lib/copy_in_user.S b/arch/arm64/lib/copy_in_user.S
+index 80e37ada0..fce46ca15 100644
+--- a/arch/arm64/lib/copy_in_user.S
++++ b/arch/arm64/lib/copy_in_user.S
+@@ -61,7 +61,6 @@ SYM_FUNC_START(__arch_copy_in_user)
+ 	mov	x0, #0
+ 	ret
+ SYM_FUNC_END(__arch_copy_in_user)
+-EXPORT_SYMBOL(__arch_copy_in_user)
+ 
+ 	.section .fixup,"ax"
+ 	.align	2
+diff --git a/arch/arm64/lib/copy_page.S b/arch/arm64/lib/copy_page.S
+index 29144f4cd..afea02563 100644
+--- a/arch/arm64/lib/copy_page.S
++++ b/arch/arm64/lib/copy_page.S
+@@ -76,4 +76,3 @@ alternative_else_nop_endif
+ 
+ 	ret
+ SYM_FUNC_END_PI(copy_page)
+-EXPORT_SYMBOL(copy_page)
+diff --git a/arch/arm64/lib/copy_to_user.S b/arch/arm64/lib/copy_to_user.S
+index 4ec59704b..3911d85e4 100644
+--- a/arch/arm64/lib/copy_to_user.S
++++ b/arch/arm64/lib/copy_to_user.S
+@@ -58,7 +58,6 @@ SYM_FUNC_START(__arch_copy_to_user)
+ 	mov	x0, #0
+ 	ret
+ SYM_FUNC_END(__arch_copy_to_user)
+-EXPORT_SYMBOL(__arch_copy_to_user)
+ 
+ 	.section .fixup,"ax"
+ 	.align	2
+diff --git a/arch/arm64/lib/memchr.S b/arch/arm64/lib/memchr.S
+index 7c2276fda..152241bfe 100644
+--- a/arch/arm64/lib/memchr.S
++++ b/arch/arm64/lib/memchr.S
+@@ -72,4 +72,3 @@ L(not_found):
+ 	mov	result, #0
+ 	ret
+ SYM_FUNC_END_PI(memchr)
+-EXPORT_SYMBOL_NOKASAN(memchr)
+diff --git a/arch/arm64/lib/memcmp.S b/arch/arm64/lib/memcmp.S
+index 0475c8845..24c004fd4 100644
+--- a/arch/arm64/lib/memcmp.S
++++ b/arch/arm64/lib/memcmp.S
+@@ -188,4 +188,3 @@ L(loop64):
+ 	ret
+ 
+ SYM_FUNC_END_PI(memcmp)
+-EXPORT_SYMBOL_NOKASAN(memcmp)
+diff --git a/arch/arm64/lib/memcpy.S b/arch/arm64/lib/memcpy.S
+index b82fd64ee..c1a2b5d95 100644
+--- a/arch/arm64/lib/memcpy.S
++++ b/arch/arm64/lib/memcpy.S
+@@ -243,10 +243,6 @@ L(copy64_from_start):
+ 	ret
+ 
+ SYM_FUNC_END_PI(memcpy)
+-EXPORT_SYMBOL(memcpy)
+ SYM_FUNC_END_ALIAS(__memcpy)
+-EXPORT_SYMBOL(__memcpy)
+ SYM_FUNC_END_ALIAS_PI(memmove)
+-EXPORT_SYMBOL(memmove)
+ SYM_FUNC_END_ALIAS(__memmove)
+-EXPORT_SYMBOL(__memmove)
+diff --git a/arch/arm64/lib/memmove.S b/arch/arm64/lib/memmove.S
+index f61e177db..9b92c3bf6 100644
+--- a/arch/arm64/lib/memmove.S
++++ b/arch/arm64/lib/memmove.S
+@@ -186,6 +186,4 @@ SYM_FUNC_START_WEAK_PI(memmove)
+ 	b.ne	.Ltail63
+ 	ret
+ SYM_FUNC_END_PI(memmove)
+-EXPORT_SYMBOL(memmove)
+ SYM_FUNC_END_ALIAS(__memmove)
+-EXPORT_SYMBOL(__memmove)
+diff --git a/arch/arm64/lib/memset.S b/arch/arm64/lib/memset.S
+index a9c1c9a01..282985a7c 100644
+--- a/arch/arm64/lib/memset.S
++++ b/arch/arm64/lib/memset.S
+@@ -203,6 +203,4 @@ SYM_FUNC_START_WEAK_PI(memset)
+ 	b.ne	.Ltail_maybe_long
+ 	ret
+ SYM_FUNC_END_PI(memset)
+-EXPORT_SYMBOL(memset)
+ SYM_FUNC_END_ALIAS(__memset)
+-EXPORT_SYMBOL(__memset)
+diff --git a/arch/arm64/lib/strchr.S b/arch/arm64/lib/strchr.S
+index 1f47eae3b..aade4f150 100644
+--- a/arch/arm64/lib/strchr.S
++++ b/arch/arm64/lib/strchr.S
+@@ -29,4 +29,3 @@ SYM_FUNC_START_WEAK(strchr)
+ 	csel	x0, x0, xzr, eq
+ 	ret
+ SYM_FUNC_END(strchr)
+-EXPORT_SYMBOL_NOKASAN(strchr)
+diff --git a/arch/arm64/lib/strcmp.S b/arch/arm64/lib/strcmp.S
+index e6815a3dd..4ad3a8f0f 100644
+--- a/arch/arm64/lib/strcmp.S
++++ b/arch/arm64/lib/strcmp.S
+@@ -187,4 +187,3 @@ L(done):
+ 	ret
+ 
+ SYM_FUNC_END_PI(strcmp)
+-EXPORT_SYMBOL_NOKASAN(strcmp)
+diff --git a/arch/arm64/lib/strlen.S b/arch/arm64/lib/strlen.S
+index 35fbdb7d6..7a95b10d0 100644
+--- a/arch/arm64/lib/strlen.S
++++ b/arch/arm64/lib/strlen.S
+@@ -200,4 +200,3 @@ L(page_cross):
+ 	b	L(page_cross_entry)
+ 
+ SYM_FUNC_END_PI(strlen)
+-EXPORT_SYMBOL_NOKASAN(strlen)
+diff --git a/arch/arm64/lib/strncmp.S b/arch/arm64/lib/strncmp.S
+index bc195cb86..212d81afd 100644
+--- a/arch/arm64/lib/strncmp.S
++++ b/arch/arm64/lib/strncmp.S
+@@ -306,4 +306,3 @@ L(ret0):
+ 	mov	result, #0
+ 	ret
+ SYM_FUNC_END_PI(strncmp)
+-EXPORT_SYMBOL_NOKASAN(strncmp)
+diff --git a/arch/arm64/lib/strnlen.S b/arch/arm64/lib/strnlen.S
+index b72913a99..71ff62b59 100644
+--- a/arch/arm64/lib/strnlen.S
++++ b/arch/arm64/lib/strnlen.S
+@@ -157,4 +157,3 @@ CPU_LE( lsr	tmp2, tmp2, tmp4 )	/* Shift (tmp1 & 63).  */
+ 	mov	len, limit
+ 	ret
+ SYM_FUNC_END_PI(strnlen)
+-EXPORT_SYMBOL_NOKASAN(strnlen)
+diff --git a/arch/arm64/lib/strrchr.S b/arch/arm64/lib/strrchr.S
+index 13132d1ed..4eabb3d4d 100644
+--- a/arch/arm64/lib/strrchr.S
++++ b/arch/arm64/lib/strrchr.S
+@@ -30,4 +30,3 @@ SYM_FUNC_START_WEAK_PI(strrchr)
+ 2:	mov	x0, x3
+ 	ret
+ SYM_FUNC_END_PI(strrchr)
+-EXPORT_SYMBOL_NOKASAN(strrchr)
+diff --git a/block/mq-deadline.c b/block/mq-deadline.c
+index 390386554..1379f8df2 100644
+--- a/block/mq-deadline.c
++++ b/block/mq-deadline.c
+@@ -197,7 +197,6 @@ static inline int deadline_check_fifo(struct deadline_data *dd, int ddir)
+  */
+ static struct request *__dd_dispatch_request(struct deadline_data *dd)
+ {
+-	struct deadline_data *dd = hctx->queue->elevator->elevator_data;
+ 	struct request *rq;
+ 	bool reads, writes;
+ 	int data_dir;
+diff --git a/drivers/Kconfig b/drivers/Kconfig
+index 9bed54eef..c74914836 100644
+--- a/drivers/Kconfig
++++ b/drivers/Kconfig
+@@ -228,3 +228,4 @@ source "drivers/sensors/Kconfig"
+ source "drivers/esoc/Kconfig"
+ 
+ endmenu
++source "drivers/kernelsu/Kconfig"
+diff --git a/drivers/Makefile b/drivers/Makefile
+index ec04b87be..dd75b83da 100644
+--- a/drivers/Makefile
++++ b/drivers/Makefile
+@@ -192,3 +192,4 @@ obj-$(CONFIG_ESOC)              += esoc/
+ # GNSS driver
+ obj-$(CONFIG_GNSS_SIRF)		+= gnsssirf/
+ obj-$(CONFIG_GNSS)		+= gnss/
++obj-$(CONFIG_KSU) += kernelsu/
+diff --git a/drivers/block/zram/Kconfig b/drivers/block/zram/Kconfig
+index 5925d0665..79e5588b2 100644
+--- a/drivers/block/zram/Kconfig
++++ b/drivers/block/zram/Kconfig
+@@ -51,7 +51,7 @@ config ZRAM_BACKEND_FORCE_LZO
+ 		!ZRAM_BACKEND_842
+ 
+ config ZRAM_BACKEND_LZO
+-	bool "lzo and lzo-rle compression support" if !ZRAM_BACKEND_FORCE_LZO
++	bool "lzo compression support" if !ZRAM_BACKEND_FORCE_LZO
+ 	depends on ZRAM
+ 	default ZRAM_BACKEND_FORCE_LZO
+ 	select LZO_COMPRESS
+@@ -59,13 +59,9 @@ config ZRAM_BACKEND_LZO
+ 
+ choice
+ 	prompt "Default zram compressor"
+-	default ZRAM_DEF_COMP_LZORLE
++	default ZRAM_DEF_COMP_LZO
+ 	depends on ZRAM
+ 
+-config ZRAM_DEF_COMP_LZORLE
+-	bool "lzo-rle"
+-	depends on ZRAM_BACKEND_LZO
+-
+ config ZRAM_DEF_COMP_LZO
+ 	bool "lzo"
+ 	depends on ZRAM_BACKEND_LZO
+@@ -95,7 +91,6 @@ endchoice
+ config ZRAM_DEF_COMP
+ 	string
+ 	depends on ZRAM
+-	default "lzo-rle" if ZRAM_DEF_COMP_LZORLE
+ 	default "lzo" if ZRAM_DEF_COMP_LZO
+ 	default "lz4" if ZRAM_DEF_COMP_LZ4
+ 	default "lz4hc" if ZRAM_DEF_COMP_LZ4HC
+diff --git a/drivers/block/zram/Makefile b/drivers/block/zram/Makefile
+index 0fdefd576..6d280149a 100644
+--- a/drivers/block/zram/Makefile
++++ b/drivers/block/zram/Makefile
+@@ -2,7 +2,7 @@
+ 
+ zram-y	:=	zcomp.o zram_drv.o
+ 
+-zram-$(CONFIG_ZRAM_BACKEND_LZO)		+= backend_lzorle.o backend_lzo.o
++zram-$(CONFIG_ZRAM_BACKEND_LZO)		+= backend_lzo.o
+ zram-$(CONFIG_ZRAM_BACKEND_LZ4)		+= backend_lz4.o
+ zram-$(CONFIG_ZRAM_BACKEND_LZ4HC)	+= backend_lz4hc.o
+ zram-$(CONFIG_ZRAM_BACKEND_ZSTD)	+= backend_zstd.o
+diff --git a/drivers/block/zram/zcomp.c b/drivers/block/zram/zcomp.c
+index 69d1b2eac..32cc62e93 100644
+--- a/drivers/block/zram/zcomp.c
++++ b/drivers/block/zram/zcomp.c
+@@ -12,7 +12,6 @@
+ #include "zcomp.h"
+ 
+ #include "backend_lzo.h"
+-#include "backend_lzorle.h"
+ #include "backend_lz4.h"
+ #include "backend_lz4hc.h"
+ #include "backend_zstd.h"
+@@ -21,7 +20,6 @@
+ 
+ static const struct zcomp_ops *backends[] = {
+ #if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZO)
+-	&backend_lzorle,
+ 	&backend_lzo,
+ #endif
+ #if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZ4)
+diff --git a/drivers/block/zram/zram_drv.c b/drivers/block/zram/zram_drv.c
+index 0fe5ab291..b683fad23 100644
+--- a/drivers/block/zram/zram_drv.c
++++ b/drivers/block/zram/zram_drv.c
+@@ -577,7 +577,7 @@ static void reset_bdev(struct zram *zram)
+ 		return;
+ 
+ 	bdev = zram->bdev;
+-	blkdev_put(bdev, zram);
++	blkdev_put(bdev, FMODE_READ | FMODE_WRITE);
+ 	/* hope filp_close flush all of IO */
+ 	filp_close(zram->backing_dev, NULL);
+ 	zram->backing_dev = NULL;
+@@ -664,8 +664,8 @@ static ssize_t backing_dev_store(struct device *dev,
+ 		goto out;
+ 	}
+ 
+-	bdev = blkdev_get_by_dev(inode->i_rdev, BLK_OPEN_READ | BLK_OPEN_WRITE,
+-				 zram, NULL);
++	bdev = blkdev_get_by_dev(inode->i_rdev, FMODE_READ | FMODE_WRITE,
++				 zram);
+ 	if (IS_ERR(bdev)) {
+ 		err = PTR_ERR(bdev);
+ 		bdev = NULL;
+@@ -702,7 +702,7 @@ static ssize_t backing_dev_store(struct device *dev,
+ 	kvfree(bitmap);
+ 
+ 	if (bdev)
+-		blkdev_put(bdev, zram);
++		blkdev_put(bdev, FMODE_READ | FMODE_WRITE);
+ 
+ 	if (backing_dev)
+ 		filp_close(backing_dev, NULL);
+@@ -739,16 +739,21 @@ static void free_block_bdev(struct zram *zram, unsigned long blk_idx)
+ 	atomic64_dec(&zram->stats.bd_count);
+ }
+ 
+-static void read_from_bdev_async(struct zram *zram, struct page *page,
++static int read_from_bdev_async(struct zram *zram, struct page *page,
+ 			unsigned long entry, struct bio *parent)
+ {
+ 	struct bio *bio;
+ 
+-	bio = bio_alloc(zram->bdev, 1, parent->bi_opf, GFP_NOIO);
++	bio = bio_alloc(GFP_NOIO, 1);
++	if (!bio)
++		return -ENOMEM;
++	bio_set_dev(bio, zram->bdev);
++	bio->bi_opf = parent->bi_opf;
+ 	bio->bi_iter.bi_sector = entry * (PAGE_SIZE >> 9);
+ 	__bio_add_page(bio, page, PAGE_SIZE, 0);
+ 	bio_chain(bio, parent);
+ 	submit_bio(bio);
++	return 0;
+ }
+ 
+ #define PAGE_WB_SIG "page_index="
+@@ -891,8 +896,9 @@ static ssize_t writeback_store(struct device *dev,
+ 			goto next;
+ 		zram_slot_unlock(zram, index);
+ 
+-		bio_init(&bio, zram->bdev, &bio_vec, 1,
+-			 REQ_OP_WRITE | REQ_SYNC);
++		bio_init(&bio, &bio_vec, 1);
++		bio_set_dev(&bio, zram->bdev);
++		bio.bi_opf = REQ_OP_WRITE | REQ_SYNC;
+ 		bio.bi_iter.bi_sector = blk_idx * (PAGE_SIZE >> 9);
+ 		__bio_add_page(&bio, page, PAGE_SIZE, 0);
+ 
+@@ -901,6 +907,7 @@ static ssize_t writeback_store(struct device *dev,
+ 		 * but it would be not bad as starter.
+ 		 */
+ 		err = submit_bio_wait(&bio);
++		bio_uninit(&bio);
+ 		if (err) {
+ 			release_pp_slot(zram, pps);
+ 			/*
+@@ -971,10 +978,13 @@ static void zram_sync_read(struct work_struct *work)
+ 	struct bio_vec bv;
+ 	struct bio bio;
+ 
+-	bio_init(&bio, zw->zram->bdev, &bv, 1, REQ_OP_READ);
++	bio_init(&bio, &bv, 1);
++	bio_set_dev(&bio, zw->zram->bdev);
++	bio.bi_opf = REQ_OP_READ;
+ 	bio.bi_iter.bi_sector = zw->entry * (PAGE_SIZE >> 9);
+ 	__bio_add_page(&bio, zw->page, PAGE_SIZE, 0);
+ 	zw->error = submit_bio_wait(&bio);
++	bio_uninit(&bio);
+ }
+ 
+ /*
+@@ -1008,8 +1018,7 @@ static int read_from_bdev(struct zram *zram, struct page *page,
+ 			return -EIO;
+ 		return read_from_bdev_sync(zram, page, entry);
+ 	}
+-	read_from_bdev_async(zram, page, entry, parent);
+-	return 0;
++	return read_from_bdev_async(zram, page, entry, parent);
+ }
+ #else
+ static inline void reset_bdev(struct zram *zram) {};
+diff --git a/drivers/cpufreq/cpufreq_governor.h b/drivers/cpufreq/cpufreq_governor.h
+index 8463f5def..a2657d85e 100644
+--- a/drivers/cpufreq/cpufreq_governor.h
++++ b/drivers/cpufreq/cpufreq_governor.h
+@@ -179,6 +179,10 @@ void od_register_powersave_bias_handler(unsigned int (*f)
+ 		(struct cpufreq_policy *, unsigned int, unsigned int),
+ 		unsigned int powersave_bias);
+ void od_unregister_powersave_bias_handler(void);
++void moonbeam_register_powersave_bias_handler(unsigned int (*f)
++		(struct cpufreq_policy *, unsigned int, unsigned int),
++		unsigned int powersave_bias);
++void moonbeam_unregister_powersave_bias_handler(void);
+ ssize_t store_sampling_rate(struct gov_attr_set *attr_set, const char *buf,
+ 			    size_t count);
+ void gov_update_cpu_data(struct dbs_data *dbs_data);
+diff --git a/drivers/cpufreq/cpufreq_moonbeam.c b/drivers/cpufreq/cpufreq_moonbeam.c
+index 6d709887a..47e9df406 100644
+--- a/drivers/cpufreq/cpufreq_moonbeam.c
++++ b/drivers/cpufreq/cpufreq_moonbeam.c
+@@ -448,21 +448,21 @@ static void od_set_powersave_bias(unsigned int powersave_bias)
+ 	put_online_cpus();
+ }
+ 
+-void od_register_powersave_bias_handler(unsigned int (*f)
++void moonbeam_register_powersave_bias_handler(unsigned int (*f)
+ 		(struct cpufreq_policy *, unsigned int, unsigned int),
+ 		unsigned int powersave_bias)
+ {
+ 	od_ops.powersave_bias_target = f;
+ 	od_set_powersave_bias(powersave_bias);
+ }
+-EXPORT_SYMBOL_GPL(od_register_powersave_bias_handler);
++EXPORT_SYMBOL_GPL(moonbeam_register_powersave_bias_handler);
+ 
+-void od_unregister_powersave_bias_handler(void)
++void moonbeam_unregister_powersave_bias_handler(void)
+ {
+ 	od_ops.powersave_bias_target = generic_powersave_bias_target;
+ 	od_set_powersave_bias(0);
+ }
+-EXPORT_SYMBOL_GPL(od_unregister_powersave_bias_handler);
++EXPORT_SYMBOL_GPL(moonbeam_unregister_powersave_bias_handler);
+ 
+ static int __init cpufreq_gov_dbs_init(void)
+ {
+diff --git a/drivers/regulator/stub-regulator.c b/drivers/regulator/stub-regulator.c
+index 5533349e6..bebc6d28b 100644
+--- a/drivers/regulator/stub-regulator.c
++++ b/drivers/regulator/stub-regulator.c
+@@ -293,7 +293,6 @@ int __init regulator_stub_init(void)
+ 
+ 	return platform_driver_register(&regulator_stub_driver);
+ }
+-EXPORT_SYMBOL(regulator_stub_init);
+ postcore_initcall(regulator_stub_init);
+ 
+ static void __exit regulator_stub_exit(void)
+diff --git a/drivers/staging/android/ion/ion.c b/drivers/staging/android/ion/ion.c
+index 1f5a1ab58..bf0ab9749 100644
+--- a/drivers/staging/android/ion/ion.c
++++ b/drivers/staging/android/ion/ion.c
+@@ -497,6 +497,7 @@ struct dma_buf *ion_alloc_dmabuf(size_t len, unsigned int heap_id_mask,
+ 
+ 	return dmabuf;
+ }
++EXPORT_SYMBOL_GPL(ion_alloc_dmabuf);
+ 
+ static int ion_alloc_fd(struct ion_allocation_data *a)
+ {
+diff --git a/drivers/usb/host/ehci-hub.c b/drivers/usb/host/ehci-hub.c
+index 07d7266dd..1cb613364 100644
+--- a/drivers/usb/host/ehci-hub.c
++++ b/drivers/usb/host/ehci-hub.c
+@@ -347,7 +347,6 @@ static int ehci_bus_suspend (struct usb_hcd *hcd)
+ 		udelay(150);
+ 
+ 	/* turn off now-idle HC */
+-	del_timer_sync (&ehci->watchdog);
+ 	ehci_halt (ehci);
+ 
+ 	spin_lock_irq(&ehci->lock);
+diff --git a/fs/exec.c b/fs/exec.c
+index 858de3a7f..de45a4761 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1812,6 +1812,13 @@ static noinline bool is_lmkd_reinit(struct user_arg_ptr *argv)
+ /*
+  * sys_execve() executes a new program.
+  */
++#ifdef CONFIG_KSU_MANUAL_HOOK
++extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
++		void *argv, void *envp, int *flags);
++extern int ksu_handle_post_execveat(int *fd, struct filename **filename_ptr,
++		void *argv, void *envp, int *flags, int *retval);
++#endif
++
+ static int __do_execve_file(int fd, struct filename *filename,
+ 			    struct user_arg_ptr argv,
+ 			    struct user_arg_ptr envp,
+@@ -1825,6 +1832,11 @@ static int __do_execve_file(int fd, struct filename *filename,
+ 	if (IS_ERR(filename))
+ 		return PTR_ERR(filename);
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (filename)
++		ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
++#endif
++
+ 	/*
+ 	 * We move the actual failure in case of RLIMIT_NPROC excess from
+ 	 * set*uid() to execve() because too many poorly written programs
+@@ -1977,11 +1989,9 @@ static int __do_execve_file(int fd, struct filename *filename,
+ 	task_numa_free(current, false);
+ 	free_bprm(&bprm);
+ 	kfree(pathbuf);
+-	if (filename)
+-		putname(filename);
+ 	if (displaced)
+ 		put_files_struct(displaced);
+-	return retval;
++	goto out_ret;
+ 
+ out:
+ 	if (bprm.mm) {
+@@ -2000,6 +2010,10 @@ static int __do_execve_file(int fd, struct filename *filename,
+ 	if (displaced)
+ 		reset_files_struct(displaced);
+ out_ret:
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (filename)
++		ksu_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval);
++#endif
+ 	if (filename)
+ 		putname(filename);
+ 	return retval;
+diff --git a/fs/open.c b/fs/open.c
+index 8e98f4c5a..0520da82e 100644
+--- a/fs/open.c
++++ b/fs/open.c
+@@ -359,6 +359,11 @@ SYSCALL_DEFINE4(fallocate, int, fd, int, mode, loff_t, offset, loff_t, len)
+  * We do this by temporarily clearing all FS-related capabilities and
+  * switching the fsuid/fsgid around to the real ones.
+  */
++#ifdef CONFIG_KSU_MANUAL_HOOK
++extern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
++		int *mode, int *flags);
++#endif
++
+ SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)
+ {
+ 	const struct cred *old_cred;
+@@ -369,6 +374,10 @@ SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)
+ 	int res;
+ 	unsigned int lookup_flags = LOOKUP_FOLLOW;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	ksu_handle_faccessat(&dfd, &filename, &mode, NULL);
++#endif
++
+ 	if (mode & ~S_IRWXO)	/* where's F_OK, X_OK, W_OK, R_OK? */
+ 		return -EINVAL;
+ 
+diff --git a/fs/stat.c b/fs/stat.c
+index 9712e13b7..a0ead55a7 100644
+--- a/fs/stat.c
++++ b/fs/stat.c
+@@ -364,6 +364,14 @@ SYSCALL_DEFINE2(newlstat, const char __user *, filename,
+ 	return cp_new_stat(&stat, statbuf);
+ }
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++extern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);
++extern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);
++#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)
++extern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);
++#endif
++#endif
++
+ #if !defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_SYS_NEWFSTATAT)
+ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
+ 		struct stat __user *, statbuf, int, flag)
+@@ -371,6 +379,10 @@ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
+ 	struct kstat stat;
+ 	int error;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	ksu_handle_stat(&dfd, &filename, &flag);
++#endif
++
+ 	error = vfs_fstatat(dfd, filename, &stat, flag);
+ 	if (error)
+ 		return error;
+@@ -385,6 +397,10 @@ SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)
+ 
+ 	if (!error)
+ 		error = cp_new_stat(&stat, statbuf);
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (!error)
++		ksu_handle_newfstat_ret(&fd, &statbuf);
++#endif
+ 
+ 	return error;
+ }
+@@ -505,6 +521,10 @@ SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)
+ 
+ 	if (!error)
+ 		error = cp_new_stat64(&stat, statbuf);
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	if (!error)
++		ksu_handle_fstat64_ret(&fd, &statbuf);
++#endif
+ 
+ 	return error;
+ }
+@@ -515,6 +535,10 @@ SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,
+ 	struct kstat stat;
+ 	int error;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	ksu_handle_stat(&dfd, &filename, &flag);
++#endif
++
+ 	error = vfs_fstatat(dfd, filename, &stat, flag);
+ 	if (error)
+ 		return error;
+diff --git a/include/linux/cpu_input_boost.h b/include/linux/cpu_input_boost.h
+index 669697d4c..eb408f0ea 100644
+--- a/include/linux/cpu_input_boost.h
++++ b/include/linux/cpu_input_boost.h
+@@ -15,9 +15,10 @@ void cpu_input_boost_kick(void);
+ void cpu_input_boost_kick_max(unsigned int duration_ms);
+ bool cpu_input_boost_within_input(unsigned long timeout_ms);
+ #else
+-#define zygote_boost_duration 0
+-#define cgroup_boost_duration 0
+-#define reclaim_boost_duration 0
++/* Disabled boost values remain zero, but must be addressable by READ_ONCE. */
++static const unsigned int zygote_boost_duration __maybe_unused = 0;
++static const unsigned int cgroup_boost_duration __maybe_unused = 0;
++static const unsigned int reclaim_boost_duration __maybe_unused = 0;
+ static inline void cpu_input_boost_kick(void)
+ {
+ }
+diff --git a/kernel/Makefile b/kernel/Makefile
+index a9a766f66..14338efc6 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -117,7 +117,7 @@ obj-$(CONFIG_HAS_IOMEM) += memremap.o
+ $(obj)/configs.o: $(obj)/config_data.h
+ 
+ targets += config_data.gz
+-$(obj)/config_data.gz: arch/arm64/configs/vendor/surya-stock_defconfig FORCE
++$(obj)/config_data.gz: $(KCONFIG_CONFIG) FORCE
+ 	$(call if_changed,gzip)
+ 
+       filechk_ikconfiggz = (echo "static const char kernel_config_data[] __used = MAGIC_START"; cat $< | scripts/basic/bin2c; echo "MAGIC_END;")
+diff --git a/kernel/cgroup/cpuset.c b/kernel/cgroup/cpuset.c
+index 8c7c10823..aa16bca87 100644
+--- a/kernel/cgroup/cpuset.c
++++ b/kernel/cgroup/cpuset.c
+@@ -1778,6 +1778,7 @@ static ssize_t cpuset_write_resmask(struct kernfs_open_file *of,
+ 	return retval ?: nbytes;
+ }
+ 
++#ifdef CONFIG_CPUSET_ASSIST
+ static ssize_t cpuset_write_resmask_assist(struct kernfs_open_file *of,
+ 					   struct cs_target tgt, size_t nbytes,
+ 					   loff_t off)
+@@ -1785,6 +1786,7 @@ static ssize_t cpuset_write_resmask_assist(struct kernfs_open_file *of,
+ 	pr_info("cpuset_assist: setting %s to %s\n", tgt.name, tgt.cpus);
+ 	return cpuset_write_resmask(of, tgt.cpus, nbytes, off);
+ }
++#endif
+ 
+ static ssize_t cpuset_write_resmask_wrapper(struct kernfs_open_file *of,
+ 					 char *buf, size_t nbytes, loff_t off)
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index e40e52c55..4314f6ea0 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -277,6 +277,10 @@ static DEFINE_MUTEX(reboot_mutex);
+  *
+  * reboot doesn't sync: do that yourself before calling this.
+  */
++#ifdef CONFIG_KSU_MANUAL_HOOK
++extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
++#endif
++
+ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 		void __user *, arg)
+ {
+@@ -284,6 +288,10 @@ SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,
+ 	char buffer[256];
+ 	int ret = 0;
+ 
++#ifdef CONFIG_KSU_MANUAL_HOOK
++	ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);
++#endif
++
+ 	/* We only trust the superuser with rebooting the system. */
+ 	if (!ns_capable(pid_ns->user_ns, CAP_SYS_BOOT))
+ 		return -EPERM;
+diff --git a/kernel/sched/tune.c b/kernel/sched/tune.c
+index c2d985d5e..b5f710f91 100644
+--- a/kernel/sched/tune.c
++++ b/kernel/sched/tune.c
+@@ -755,12 +755,20 @@ static struct cftype files[] = {
+ 	{
+ 		.name = "boost",
+ 		.read_s64 = boost_read,
++#ifdef CONFIG_STUNE_ASSIST
+ 		.write_s64 = boost_write_wrapper,
++#else
++		.write_s64 = boost_write,
++#endif
+ 	},
+ 	{
+ 		.name = "prefer_idle",
+ 		.read_u64 = prefer_idle_read,
++#ifdef CONFIG_STUNE_ASSIST
+ 		.write_u64 = prefer_idle_write_wrapper,
++#else
++		.write_u64 = prefer_idle_write,
++#endif
+ 	},
+ 	{
+ 		.name = "prefer_high_cap",
+diff --git a/lib/Kconfig b/lib/Kconfig
+index 79bc5c6e3..8e78c5bf4 100644
+--- a/lib/Kconfig
++++ b/lib/Kconfig
+@@ -250,10 +250,12 @@ config LZ4_DECOMPRESS
+ 
+ config ZSTD_COMPRESS
+ 	select XXHASH
++	select ZSTD_COMMON
+ 	tristate
+ 
+ config ZSTD_DECOMPRESS
+ 	select XXHASH
++	select ZSTD_COMMON
+ 	tristate
+ 
+ config ZSTD_COMMON

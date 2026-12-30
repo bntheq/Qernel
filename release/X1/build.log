@@ -1,0 +1,203 @@
+  GEN     ./Makefile
+scripts/kconfig/conf  --olddefconfig Kconfig
+#
+# configuration written to .config
+#
+  GEN     ./Makefile
+scripts/kconfig/conf  --syncconfig Kconfig
+  CHK     include/config/kernel.release
+  GEN     ./Makefile
+  CHK     include/generated/uapi/linux/version.h
+  CHK     include/generated/utsrelease.h
+-- BakaSU version code: 35354
+-- BakaSU version name: QSU-X1-80c2740f
+-- KERNEL_VERSION: 4.14
+-- KERNEL_TYPE: Non-GKI
+-- BakaSU: using Manual Hook
+-- BakaSU/manual_hook: You are using LSM hooks for setuid hooks.
+-- BakaSU/manual_hook: You are using LSM hooks for init rc hooks.
+-- BakaSU/manual_hook: You are using input_handler for input hooks.
+  Using .. as source for kernel
+-- BakaSU/manual_hook: ksu_handle_execveat found
+-- BakaSU/manual_hook: ksu_handle_faccessat found
+-- BakaSU/manual_hook: ksu_handle_stat found
+-- BakaSU/manual_hook: ksu_handle_newfstat_ret found
+-- BakaSU/manual_hook: ksu_handle_fstat64_ret found
+-- BakaSU/manual_hook: ksu_handle_sys_reboot found
+-- BakaSU/compat: current_sid found
+-- BakaSU/compat: selinux_state found
+-- BakaSU/compat: strncpy found
+-- BakaSU/compat: kernel_read found
+-- BakaSU/compat: kernel_write found
+-- BakaSU/compat: selinux_inode found
+-- BakaSU/compat: selinux_cred found
+-- BakaSU/compat: seccomp_filter_count found
+-- BakaSU/compat: security_inode_init_security_anon found
+-- BakaSU/compat: file_inode() found
+-- BakaSU/compat: ns_get_path found
+-- BakaSU/compat: modern dentry_open found
+-- BakaSU/compat: ext4_unregister_sysfs found
+-- BakaSU/compat: f_op->read_iter found
+-- BakaSU/compat: iterate_dir found
+-- BakaSU/compat: modern static_key_interface found
+-- BakaSU/compat: d_inode found
+-- BakaSU/compat: inode_lock found
+-- BakaSU/compat: modern errno file found
+-- BakaSU/compat: overflow.h found
+-- BakaSU/compat: modern proc ns header file found
+-- BakaSU/compat: android spec POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE found!!
+-- BakaSU/compat: android spec POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH found!!
+-- BakaSU/compat: found modern selinux policydb
+-- BakaSU/compat: flat type_val_to_struct_array member found
+-- BakaSU/compat: found sidtab as reference
+-- BakaSU/compat: found hlist in security_hook_list
+-- BakaSU/compat: found required provide lsm name
+-- BakaSU/compat: found security_add_hooks
+-- BakaSU/compat: modern dentry_open found
+-- BakaSU/compat: extended_perms found
+-- BakaSU/compat: stricter mls_context_to_sid found
+-- BakaSU/compat: found hash indexed sidtab
+-- BakaSU/compat: found KERNEL_PARAM_OPS_FL_NOARG
+-- BakaSU/compat: found isec LABEL_INITIALIZED
+-- BakaSU/compat: found audit_context func
+-- BakaSU/compat: strscpy found
+-- BakaSU/compat: strscpy_pad found
+-- Custom KernelSU Manager signature size: 759
+-- Custom KernelSU Manager signature hash: 7276c95e7dfe23db9db5eb30cb1d017538b6e8f0a128a51aef97dd85227ead9f
+-- KernelSU Manager package name: com.bntheq.qsu
+  CHK     scripts/mod/devicetable-offsets.h
+  CHK     include/generated/timeconst.h
+  CHK     include/generated/bounds.h
+  CHK     include/generated/asm-offsets.h
+  CALL    ../scripts/checksyscalls.sh
+  CHK     include/generated/compile.h
+  GZIP    kernel/config_data.gz
+  CHK     kernel/kheaders_data.tar.xz
+  AS      arch/arm64/lib/clear_page.o
+  AS      arch/arm64/lib/clear_user.o
+  AS      arch/arm64/lib/copy_from_user.o
+  AS      arch/arm64/lib/copy_in_user.o
+  CHK     kernel/config_data.h
+  AS      arch/arm64/lib/copy_page.o
+  AS      arch/arm64/lib/copy_to_user.o
+  AS      arch/arm64/lib/memchr.o
+  AS      arch/arm64/lib/memcmp.o
+  AS      arch/arm64/lib/memcpy.o
+  AS      arch/arm64/lib/memset.o
+  AS      arch/arm64/lib/strchr.o
+  AS      arch/arm64/lib/strcmp.o
+  AS      arch/arm64/lib/strlen.o
+  AS      arch/arm64/lib/strncmp.o
+  AS      arch/arm64/lib/strnlen.o
+  AS      arch/arm64/lib/strrchr.o
+  AR      arch/arm64/lib/lib.a
+  EXPORTS arch/arm64/lib/lib-ksyms.o
+  AR      arch/arm64/lib/built-in.a
+-- BakaSU version code: 35354
+-- BakaSU version name: QSU-X1-80c2740f
+-- KERNEL_VERSION: 4.14
+-- KERNEL_TYPE: Non-GKI
+-- BakaSU: using Manual Hook
+-- BakaSU/manual_hook: You are using LSM hooks for setuid hooks.
+-- BakaSU/manual_hook: You are using LSM hooks for init rc hooks.
+-- BakaSU/manual_hook: You are using input_handler for input hooks.
+-- BakaSU/manual_hook: ksu_handle_execveat found
+-- BakaSU/manual_hook: ksu_handle_faccessat found
+-- BakaSU/manual_hook: ksu_handle_stat found
+-- BakaSU/manual_hook: ksu_handle_newfstat_ret found
+-- BakaSU/manual_hook: ksu_handle_fstat64_ret found
+-- BakaSU/manual_hook: ksu_handle_sys_reboot found
+-- BakaSU/compat: current_sid found
+-- BakaSU/compat: selinux_state found
+-- BakaSU/compat: strncpy found
+-- BakaSU/compat: kernel_read found
+-- BakaSU/compat: kernel_write found
+-- BakaSU/compat: selinux_inode found
+-- BakaSU/compat: selinux_cred found
+-- BakaSU/compat: seccomp_filter_count found
+-- BakaSU/compat: security_inode_init_security_anon found
+-- BakaSU/compat: file_inode() found
+-- BakaSU/compat: ns_get_path found
+-- BakaSU/compat: modern dentry_open found
+-- BakaSU/compat: ext4_unregister_sysfs found
+-- BakaSU/compat: f_op->read_iter found
+-- BakaSU/compat: iterate_dir found
+-- BakaSU/compat: modern static_key_interface found
+-- BakaSU/compat: d_inode found
+-- BakaSU/compat: inode_lock found
+-- BakaSU/compat: modern errno file found
+-- BakaSU/compat: overflow.h found
+-- BakaSU/compat: modern proc ns header file found
+-- BakaSU/compat: android spec POLICYDB_CONFIG_ANDROID_NETLINK_ROUTE found!!
+-- BakaSU/compat: android spec POLICYDB_CONFIG_ANDROID_NETLINK_GETNEIGH found!!
+-- BakaSU/compat: found modern selinux policydb
+-- BakaSU/compat: flat type_val_to_struct_array member found
+-- BakaSU/compat: found sidtab as reference
+-- BakaSU/compat: found hlist in security_hook_list
+-- BakaSU/compat: found required provide lsm name
+-- BakaSU/compat: found security_add_hooks
+-- BakaSU/compat: modern dentry_open found
+-- BakaSU/compat: extended_perms found
+-- BakaSU/compat: stricter mls_context_to_sid found
+-- BakaSU/compat: found hash indexed sidtab
+-- BakaSU/compat: found KERNEL_PARAM_OPS_FL_NOARG
+-- BakaSU/compat: found isec LABEL_INITIALIZED
+-- BakaSU/compat: found audit_context func
+-- BakaSU/compat: strscpy found
+-- BakaSU/compat: strscpy_pad found
+-- Custom KernelSU Manager signature size: 759
+-- Custom KernelSU Manager signature hash: 7276c95e7dfe23db9db5eb30cb1d017538b6e8f0a128a51aef97dd85227ead9f
+-- KernelSU Manager package name: com.bntheq.qsu
+  CC      drivers/kernelsu/core/init.o
+  CC      drivers/regulator/stub-regulator.o
+  AR      drivers/kernelsu/kernelsu.o
+  AR      drivers/kernelsu/built-in.a
+  CC      drivers/staging/android/ion/ion.o
+  AR      drivers/regulator/built-in.a
+  AR      drivers/staging/android/ion/built-in.a
+  AR      drivers/staging/android/built-in.a
+  AR      drivers/staging/built-in.a
+  AR      drivers/built-in.a
+  GEN     .version
+  CHK     include/generated/compile.h
+  UPD     include/generated/compile.h
+  CC      init/version.o
+  AR      init/built-in.a
+  AR      built-in.a
+  LD      vmlinux.o
+  MODPOST vmlinux.o
+  KSYM    .tmp_kallsyms1.o
+  KSYM    .tmp_kallsyms2.o
+  LD      vmlinux
+  SORTEX  vmlinux
+  SYSMAP  System.map
+  OBJCOPY arch/arm64/boot/Image
+  Building modules, stage 2.
+  MODPOST 13 modules
+  CC      drivers/media/platform/msm/dvb/adapter/mpq-adapter.mod.o
+  CC      drivers/char/rdbg.mod.o
+  CC      drivers/media/platform/msm/dvb/demux/mpq-dmx-hw-plugin.mod.o
+  CC      drivers/media/rc/msm-geni-ir.mod.o
+  CC      drivers/media/usb/gspca/gspca_main.mod.o
+  CC      drivers/mmc/core/mmc_test.mod.o
+  CC      drivers/net/wireless/ath/wil6210/wil6210.mod.o
+  GZIP    arch/arm64/boot/Image.gz
+  CC      drivers/platform/msm/msm_11ad/msm_11ad_proxy.mod.o
+  CC      drivers/soc/qcom/llcc_perfmon.mod.o
+  CC      drivers/video/backlight/lcd.mod.o
+  CC      fs/exfat/exfat.mod.o
+  CC      net/bridge/br_netfilter.mod.o
+  CC      net/wireguard/src/wireguard.mod.o
+  LD [M]  drivers/char/rdbg.ko
+  LD [M]  drivers/media/platform/msm/dvb/adapter/mpq-adapter.ko
+  LD [M]  drivers/media/platform/msm/dvb/demux/mpq-dmx-hw-plugin.ko
+  LD [M]  drivers/media/rc/msm-geni-ir.ko
+  LD [M]  drivers/media/usb/gspca/gspca_main.ko
+  LD [M]  drivers/mmc/core/mmc_test.ko
+  LD [M]  drivers/net/wireless/ath/wil6210/wil6210.ko
+  LD [M]  drivers/platform/msm/msm_11ad/msm_11ad_proxy.ko
+  LD [M]  drivers/soc/qcom/llcc_perfmon.ko
+  LD [M]  net/bridge/br_netfilter.ko
+  LD [M]  net/wireguard/src/wireguard.ko
+  LD [M]  fs/exfat/exfat.ko
+  LD [M]  drivers/video/backlight/lcd.ko
