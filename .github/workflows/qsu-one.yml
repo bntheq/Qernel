@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bntheq/QSU
-          ref: 46ec17a3caaaad43c875410bf9cf970a09de8cc2
+          ref: 8d26cb571e75ed2d1770d03e435f8f563a340336
           persist-credentials: false
           fetch-depth: 0
       - name: Recovery tests
@@ -70,7 +70,7 @@ jobs:
         working-directory: kernel
         run: |
           git clone https://github.com/bntheq/QSU.git KernelSU
-          git -C KernelSU checkout --detach 46ec17a3caaaad43c875410bf9cf970a09de8cc2
+          git -C KernelSU checkout --detach 8d26cb571e75ed2d1770d03e435f8f563a340336
           ln -s ../KernelSU/kernel drivers/kernelsu
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
@@ -158,6 +158,14 @@ jobs:
 
           grep -x '# CONFIG_PSI_DEFAULT_DISABLED is not set' out/.config
 
+      - name: Generate kernel and SELinux build headers
+        working-directory: kernel
+        run: |
+          make -j"$(nproc)" O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-eabi- init/
+          make -j"$(nproc)" O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-eabi- security/selinux/
+          test -s out/include/generated/compile.h
+          test -s out/security/selinux/flask.h
+          test -s out/security/selinux/av_permissions.h
       - name: Driver compile check
         working-directory: kernel
         run: |
@@ -183,9 +191,23 @@ jobs:
           gzip -dc out/kernel/config_data.gz | cmp - out/.config
           sha256sum out/arch/arm64/boot/Image.gz
           cp out/.config ../Qernel-config.txt
+          mkdir -p ../candidate
+          cp out/arch/arm64/boot/Image.gz ../candidate/
+          cp out/.config ../candidate/Qernel-config.txt
+          cp out/System.map ../candidate/
+          git diff --check
+          git diff > ../candidate/manual-integration.patch
+          printf '%s\n' "Kernel source: $(git rev-parse HEAD)" "QSU source: $(git -C KernelSU rev-parse HEAD)" > ../candidate/source-commits.txt
+          (cd ../candidate && sha256sum Image.gz Qernel-config.txt System.map manual-integration.patch source-commits.txt > SHA256SUMS.txt)
 
       - name: Upload Configuration Report
         uses: actions/upload-artifact@v4
         with:
           name: Qernel-Build-Report
           path: Qernel-config.txt
+      - name: Upload non-flashable build output for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: Qernel-unsigned-build-candidate
+          path: candidate/
+          if-no-files-found: error
