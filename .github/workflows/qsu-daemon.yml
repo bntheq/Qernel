@@ -1,0 +1,74 @@
+name: Build QSU arm64 daemon and host verification tools
+on:
+  push:
+    branches: [qsu-release-build]
+    paths: [.github/workflows/qsu-daemon.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  daemon:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bntheq/QSU
+          ref: 80c2740f8d60349aaddd4183f6c2bcaecbab7979
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare host validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y qemu-user-static libclang-dev clang
+          mkdir -p output/tools
+          test -x /usr/bin/qemu-arm-static
+          cp /usr/bin/qemu-arm-static output/tools/
+          zipalign=$(find "$ANDROID_HOME/build-tools" -name zipalign -type f | sort -V | tail -1)
+          test -x "$zipalign"
+          cp "$zipalign" output/tools/
+          if [ -d "$(dirname "$zipalign")/lib64" ]; then cp -a "$(dirname "$zipalign")/lib64" output/tools/; fi
+      - name: Prepare Rust and NDK
+        run: |
+          rustup toolchain install nightly --profile minimal --component rust-src --target aarch64-linux-android
+          if [ ! -d "${ANDROID_NDK_HOME:-/nonexistent}" ]; then
+            export ANDROID_NDK_HOME=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          fi
+          test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          cargo +nightly install cargo-ndk --locked
+      - name: Build actual arm64 ksuinit
+        run: |
+          set -e
+          source .github/scripts/setup-rust-build.sh aarch64-linux-android 26
+          BUILTINS="$($CLANG_PATH --print-resource-dir)/lib/linux/libclang_rt.builtins-aarch64-android.a"
+          test -f "$BUILTINS"
+          export RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wno-unused-command-line-argument -C link-arg=$BUILTINS"
+          cd userspace/ksuinit
+          cargo +nightly build --locked --package ksuinit --target=aarch64-linux-android --release
+          test -s target/aarch64-linux-android/release/ksuinit
+          cp target/aarch64-linux-android/release/ksuinit ../ksud/bin/aarch64/
+      - name: Build actual QSU arm64 userspace daemon
+        env:
+          KSU_PACKAGE_NAME: com.bntheq.qsu
+        run: |
+          clang --target=aarch64-linux-gnu -c -nostdlib -o userspace/ksud/.lkm_image_bootstrap.o userspace/ksud/src/lkm_image_bootstrap.S
+          cd userspace/ksud
+          cargo +nightly ndk -P 26 -t aarch64-linux-android build --locked --release -Z build-std-features=optimize_for_size -Z trim-paths
+          test -s target/aarch64-linux-android/release/ksud
+          cp target/aarch64-linux-android/release/ksud ../../output/libksud.so
+      - name: Verify arm64 native daemon and provenance
+        run: |
+          file output/libksud.so
+          readelf -h output/libksud.so > output/ksud-elf.txt
+          grep -E 'Machine:.*AArch64' output/ksud-elf.txt
+          readelf -l output/libksud.so >> output/ksud-elf.txt
+          grep -E 'INTERP|DYN' output/ksud-elf.txt
+          git rev-parse HEAD > output/QSU-source.txt
+          rustc +nightly --version > output/rust-version.txt
+          (cd output && sha256sum libksud.so tools/qemu-arm-static tools/zipalign > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSU-arm64-daemon-and-host-tools
+          path: output/
+          if-no-files-found: error
