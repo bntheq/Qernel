@@ -3,6 +3,7 @@ name: QSU One validation
 on:
   push:
     branches: [qsu-one-dev]
+    paths: [.github/workflows/qsu-one.yml]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bntheq/QSU
-          ref: 8d26cb571e75ed2d1770d03e435f8f563a340336
+          ref: 7b3ab182a0805b06242dc4f18186e4617dc901c1
           persist-credentials: false
           fetch-depth: 0
       - name: Recovery tests
@@ -51,6 +52,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    env:
+      KSU_MANAGER_PACKAGE: com.bntheq.qsu
+      KSU_EXPECTED_SIZE: '759'
+      KSU_EXPECTED_HASH: 7276c95e7dfe23db9db5eb30cb1d017538b6e8f0a128a51aef97dd85227ead9f
 
     steps:
       - name: Dependencies
@@ -70,7 +75,7 @@ jobs:
         working-directory: kernel
         run: |
           git clone https://github.com/bntheq/QSU.git KernelSU
-          git -C KernelSU checkout --detach 8d26cb571e75ed2d1770d03e435f8f563a340336
+          git -C KernelSU checkout --detach 7b3ab182a0805b06242dc4f18186e4617dc901c1
           ln -s ../KernelSU/kernel drivers/kernelsu
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
@@ -114,17 +119,27 @@ jobs:
               for item in missing: print('::error::Missing non-GKI driver interface: '+item)
               raise SystemExit(1)
           PY
+      - uses: actions/cache@v4
+        with:
+          path: |
+            clang
+            gcc32
+          key: qernel-clang-r614150-foxgcc17-v1-ubuntu24
       - name: Toolchains
         run: |
           mkdir -p clang gcc32
 
+          if [ ! -x clang/bin/clang ]; then
           curl -fL --retry 3 \
             https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r614150.tar.gz \
             | tar -xz -C clang
+          fi
 
+          if [ ! -x gcc32/bin/arm-eabi-gcc ]; then
           curl -fL --retry 3 \
             https://github.com/FoxMiko-Labs/Fox-GCC/releases/download/v17.0-20260822/FoxGCC-17-arm-20260822.tar.zst \
             | tar --zstd -x -C gcc32 --strip-components=1
+          fi
 
           echo "$PWD/clang/bin" >> "$GITHUB_PATH"
           echo "$PWD/gcc32/bin" >> "$GITHUB_PATH"
@@ -136,7 +151,7 @@ jobs:
 
           sed -i 's|arch/arm64/configs/vendor/surya-stock_defconfig FORCE|$(KCONFIG_CONFIG) FORCE|' kernel/Makefile
 
-          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 surya_defconfig
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 vendor/surya-stock_defconfig
 
           scripts/config --file out/.config \
             --set-str LOCALVERSION "-Qernel" \
@@ -148,15 +163,18 @@ jobs:
             --enable MEMCG_SWAP_ENABLED \
             --enable IKCONFIG \
             --enable IKCONFIG_PROC \
-            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_DEBUG --disable KSU_DISABLE_MANAGER --disable KSU_DISABLE_POLICY
+            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_DEBUG --disable KSU_DISABLE_MANAGER --disable KSU_DISABLE_POLICY --disable KSU_MULTI_MANAGER_SUPPORT --enable QSU_EXCLUSIVE_MANAGER \
+            --set-str KSU_FULL_NAME_FORMAT 'QSU-X1-%COMMIT_SHA%'
 
           make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
 
-          for feature in KSU KSU_MANUAL_HOOK PSI MEMCG MEMCG_SWAP MEMCG_SWAP_ENABLED IKCONFIG_PROC; do
+          for feature in KSU KSU_MANUAL_HOOK QSU_EXCLUSIVE_MANAGER PSI MEMCG MEMCG_SWAP MEMCG_SWAP_ENABLED IKCONFIG_PROC SCHED_WALT MODULES MODVERSIONS MODULE_SIG_FORCE; do
             grep -x "CONFIG_${feature}=y" out/.config
           done
 
           grep -x '# CONFIG_PSI_DEFAULT_DISABLED is not set' out/.config
+          grep -x '# CONFIG_KSU_MULTI_MANAGER_SUPPORT is not set' out/.config
+          ! grep -qx 'CONFIG_ANDROID_SIMPLE_LMK=y' out/.config
 
       - name: Generate kernel and SELinux build headers
         working-directory: kernel
@@ -195,10 +213,12 @@ jobs:
           cp out/arch/arm64/boot/Image.gz ../candidate/
           cp out/.config ../candidate/Qernel-config.txt
           cp out/System.map ../candidate/
+          find out -name '*.ko' -printf '%P\n' | sort > ../candidate/module-inventory.txt
+          printf '%s %s %s\n' "$KSU_MANAGER_PACKAGE" "$KSU_EXPECTED_SIZE" "$KSU_EXPECTED_HASH" > ../candidate/manager-certificate.txt
           git diff --check
           git diff > ../candidate/manual-integration.patch
           printf '%s\n' "Kernel source: $(git rev-parse HEAD)" "QSU source: $(git -C KernelSU rev-parse HEAD)" > ../candidate/source-commits.txt
-          (cd ../candidate && sha256sum Image.gz Qernel-config.txt System.map manual-integration.patch source-commits.txt > SHA256SUMS.txt)
+          (cd ../candidate && sha256sum Image.gz Qernel-config.txt System.map manual-integration.patch source-commits.txt module-inventory.txt manager-certificate.txt > SHA256SUMS.txt)
 
       - name: Upload Configuration Report
         uses: actions/upload-artifact@v4
