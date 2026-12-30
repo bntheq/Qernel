@@ -1,0 +1,45 @@
+name: Qernel installer template validation
+on:
+  push:
+    branches: [qsu-release-build]
+    paths:
+      - .github/workflows/installer-template.yml
+      - packaging/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run recovery fault injection tests
+        run: |
+          sh -n packaging/anykernel.sh
+          python3 packaging/test_installer.py
+      - name: Fetch pinned AnyKernel3 template
+        run: |
+          git init template
+          git -C template remote add origin https://github.com/osm0sis/AnyKernel3.git
+          git -C template fetch --depth=1 origin 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+          git -C template checkout --detach FETCH_HEAD
+          test "$(git -C template rev-parse HEAD)" = 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1
+          mkdir -p skeleton
+          cp -a template/META-INF template/tools template/LICENSE skeleton/
+          cp packaging/anykernel.sh skeleton/
+          printf '%s\n' 41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1 > skeleton/AnyKernel3-source.txt
+          file skeleton/tools/magiskboot
+          test -s skeleton/tools/magiskboot
+          test -s skeleton/tools/busybox
+          test -s skeleton/META-INF/com/google/android/update-binary
+          # Host ZIP intentionally lacks Image.gz and its checksum, so it cannot install.
+          (cd skeleton && zip -qry ../Qernel-installer-template-not-flashable.zip .)
+          unzip -tq Qernel-installer-template-not-flashable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qernel-installer-template-not-flashable
+          path: Qernel-installer-template-not-flashable.zip
+          if-no-files-found: error
