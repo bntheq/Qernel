@@ -1,0 +1,135 @@
+name: QSU One validation
+
+on:
+  push:
+    branches: [qsu-one-dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bntheq/QSU
+          ref: 6088710f90a37260034f85d9cd57269a771ee99e
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Recovery tests
+        run: |
+          rustc --edition 2021 --test userspace/ksud/src/android/qsu_guard.rs -o /tmp/guard-test
+          /tmp/guard-test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Manager debug
+        working-directory: manager
+        run: |
+          bash gradlew :mobile:assembleDebug -Pcommit=$(git rev-parse HEAD) -PKSU_PACKAGE_NAME=com.bntheq.qsu -PKSU_NAME=QSU
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSU-Manager-debug-UI-only
+          path: manager/mobile/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+
+    steps:
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bc bison flex build-essential libssl-dev libelf-dev libdw-dev cpio rsync dwarves device-tree-compiler zstd lz4
+
+      - name: Kernel Source
+        run: |
+          git init kernel
+          cd kernel
+          git remote add origin https://github.com/Fox-Prjkt/msm-4.14.git
+          git fetch --depth=1 origin 8132efb8bee8b12889a16218cc240aa8ba4c7d93
+          git checkout --detach FETCH_HEAD
+
+      - name: Stage pinned QSU driver
+        working-directory: kernel
+        run: |
+          git clone https://github.com/bntheq/QSU.git KernelSU
+          git -C KernelSU checkout --detach 6088710f90a37260034f85d9cd57269a771ee99e
+          ln -s ../KernelSU/kernel drivers/kernelsu
+          grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+      - name: Toolchains
+        run: |
+          mkdir -p clang gcc32
+
+          curl -fL --retry 3 \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r614150.tar.gz \
+            | tar -xz -C clang
+
+          curl -fL --retry 3 \
+            https://github.com/FoxMiko-Labs/Fox-GCC/releases/download/v17.0-20260822/FoxGCC-17-arm-20260822.tar.zst \
+            | tar --zstd -x -C gcc32 --strip-components=1
+
+          echo "$PWD/clang/bin" >> "$GITHUB_PATH"
+          echo "$PWD/gcc32/bin" >> "$GITHUB_PATH"
+
+      - name: Configure Qernel
+        working-directory: kernel
+        run: |
+          clang --version
+
+          sed -i 's|arch/arm64/configs/vendor/surya-stock_defconfig FORCE|$(KCONFIG_CONFIG) FORCE|' kernel/Makefile
+
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 surya_defconfig
+
+          scripts/config --file out/.config \
+            --set-str LOCALVERSION "-Qernel" \
+            --disable LOCALVERSION_AUTO \
+            --enable PSI \
+            --disable PSI_DEFAULT_DISABLED \
+            --enable MEMCG \
+            --enable MEMCG_SWAP \
+            --enable MEMCG_SWAP_ENABLED \
+            --enable IKCONFIG \
+            --enable IKCONFIG_PROC \
+            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS
+
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+
+          for feature in KSU KSU_MANUAL_HOOK PSI MEMCG MEMCG_SWAP MEMCG_SWAP_ENABLED IKCONFIG_PROC; do
+            grep -x "CONFIG_${feature}=y" out/.config
+          done
+
+          grep -x '# CONFIG_PSI_DEFAULT_DISABLED is not set' out/.config
+
+      - name: Compile Qernel
+        working-directory: kernel
+        run: |
+          make -j"$(nproc)" \
+            O=out \
+            ARCH=arm64 \
+            CC=clang \
+            LD=ld.lld \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-eabi-
+
+      - name: Verify Build
+        working-directory: kernel
+        run: |
+          grep -w ksu_set_app_profile out/System.map
+          test -s out/arch/arm64/boot/Image.gz
+          gzip -dc out/kernel/config_data.gz | cmp - out/.config
+          sha256sum out/arch/arm64/boot/Image.gz
+          cp out/.config ../Qernel-config.txt
+
+      - name: Upload Configuration Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Qernel-Build-Report
+          path: Qernel-config.txt
