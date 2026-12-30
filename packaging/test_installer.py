@@ -34,7 +34,7 @@ flash_boot() {
 '''
 
 class InstallerTests(unittest.TestCase):
-    def run_case(self, *, prop=True, kernel=True, boot=True, checksum=True,
+    def run_case(self, *, prop=True, patch=True, kernel=True, boot=True, checksum=True,
                  storage=True, mount=True, copy_failure=False, compare_failure=False):
         with tempfile.TemporaryDirectory(prefix="qernel-recovery-test-") as root:
             p = Path(root)
@@ -44,7 +44,8 @@ class InstallerTests(unittest.TestCase):
                 (p / "data/media/0/Download").mkdir(parents=True)
             (p / "proc/mounts").write_text("mock /data ext4 rw 0 0\n" if mount else "")
             (p / "system/build.prop").write_text(
-                "ro.build.date.utc=1798542997\n" if prop else "ro.build.date.utc=123\n"
+                ("ro.build.date.utc=1798542997\n" if prop else "ro.build.date.utc=123\n")
+                + ("ro.build.version.security_patch=2026-12-01\n" if patch else "ro.build.version.security_patch=2026-11-01\n")
             )
             (p / "tools/ak3-core.sh").write_text(MOCK)
             (p / "Image.gz").write_bytes(b"mock kernel payload")
@@ -86,6 +87,9 @@ class InstallerTests(unittest.TestCase):
     def test_wrong_rom(self):
         self.assertEqual(self.run_case(prop=False), 83)
 
+    def test_wrong_patch(self):
+        self.assertEqual(self.run_case(patch=False), 83)
+
     def test_bad_kernel_checksum(self):
         self.assertEqual(self.run_case(checksum=False), 83)
 
@@ -109,3 +113,4 @@ class InstallerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
