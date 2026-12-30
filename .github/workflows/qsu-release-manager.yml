@@ -1,0 +1,66 @@
+name: QSU release manager build
+on:
+  push:
+    branches: [qsu-release-build]
+    paths: [.github/workflows/qsu-release-manager.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  manager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bntheq/QSU
+          ref: 7b3ab182a0805b06242dc4f18186e4617dc901c1
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Recovery and module inspection tests
+        run: |
+          rustc --edition 2021 --test userspace/ksud/src/android/qsu_guard.rs -o /tmp/guard-test
+          /tmp/guard-test
+          javac -encoding UTF-8 -d /tmp/qsu-tests manager/mobile/src/main/java/org/bakasu/bakasu/QsuZip.java tools/qsu/ZipTest.java
+          java -cp /tmp/qsu-tests ZipTest
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build unsigned release
+        working-directory: manager
+        run: bash gradlew :mobile:assembleRelease -Pcommit=$(git rev-parse HEAD) -PKSU_PACKAGE_NAME=com.bntheq.qsu -PKSU_NAME=QSU
+      - name: Inspect release package and export for offline signing
+        run: |
+          set -eu
+          out=manager/mobile/build/outputs/apk/release
+          find "$out" -name '*.apk' -print
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          buildtools=$(dirname "$aapt")
+          mkdir -p output
+          for apk in "$out"/*.apk; do
+            "$aapt" dump badging "$apk" > /tmp/badging.txt
+            if grep -q "native-code:.*'arm64-v8a'" /tmp/badging.txt; then
+              if grep -q "native-code: 'arm64-v8a'$" /tmp/badging.txt; then
+                cp "$apk" output/QSU-Manager-unsigned.apk
+                cp /tmp/badging.txt output/badging.txt
+                break
+              fi
+            fi
+          done
+          test -s output/QSU-Manager-unsigned.apk
+          grep "^package: name='com.bntheq.qsu'" output/badging.txt
+          if grep -q 'application-debuggable' output/badging.txt; then exit 1; fi
+          "$aapt" dump xmltree output/QSU-Manager-unsigned.apk AndroidManifest.xml > output/manifest.txt
+          grep -F 'org.bakasu.bakasu.QsuHealth' output/manifest.txt
+          grep -F 'android.app.shortcuts' output/manifest.txt
+          unzip -tq output/QSU-Manager-unsigned.apk
+          "$buildtools/zipalign" -c -P 16 -v 4 output/QSU-Manager-unsigned.apk > output/alignment.txt
+          cp "$buildtools/lib/apksigner.jar" output/
+          git rev-parse HEAD > output/QSU-source.txt
+          (cd output && sha256sum QSU-Manager-unsigned.apk apksigner.jar > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSU-release-unsigned-for-offline-signing
+          path: output/
+          if-no-files-found: error
