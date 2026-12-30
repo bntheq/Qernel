@@ -1,0 +1,57 @@
+name: QSU Manager validation
+
+on:
+  push:
+    branches: [qsu-one-dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  manager:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: bntheq/QSU
+          ref: 46ec17a3caaaad43c875410bf9cf970a09de8cc2
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Recovery tests
+        run: |
+          rustc --edition 2021 --test userspace/ksud/src/android/qsu_guard.rs -o /tmp/guard-test
+          /tmp/guard-test
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: ZIP checks
+        run: |
+          javac -encoding UTF-8 -d /tmp/qsu-tests manager/mobile/src/main/java/org/bakasu/bakasu/QsuZip.java tools/qsu/ZipTest.java
+          java -cp /tmp/qsu-tests ZipTest
+      - name: Manager debug
+        working-directory: manager
+        run: |
+          bash gradlew :mobile:assembleDebug -Pcommit=$(git rev-parse HEAD) -PKSU_PACKAGE_NAME=com.bntheq.qsu -PKSU_NAME=QSU
+      - name: Validate package
+        run: |
+          find manager/mobile/build/outputs/apk/debug -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+            unzip -tq "$apk"
+            "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$apk"
+            aapt=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+            "$aapt" dump badging "$apk" > /tmp/badging.txt
+            grep "^package: name='com.bntheq.qsu.debug'" /tmp/badging.txt
+            "$aapt" dump xmltree "$apk" AndroidManifest.xml > /tmp/manifest.txt
+            grep -F 'org.bakasu.bakasu.QsuHealth' /tmp/manifest.txt
+            grep -F 'android.app.shortcuts' /tmp/manifest.txt
+            mkdir -p output
+            cp "$apk" output/QSU-Manager-debug.apk
+            (cd output && sha256sum QSU-Manager-debug.apk | tee SHA256SUMS.txt)
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QSU-Manager-debug-UI-only
+          path: output/
+          if-no-files-found: error
