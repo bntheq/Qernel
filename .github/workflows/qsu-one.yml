@@ -10,13 +10,14 @@ permissions:
 
 jobs:
   manager:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           repository: bntheq/QSU
-          ref: afd8eda29017e92284a4edb20adebebf8bc78157
+          ref: 9e54f86cf760ec957450370b6eb2be863d62c0a3
           persist-credentials: false
           fetch-depth: 0
       - name: Recovery tests
@@ -69,10 +70,31 @@ jobs:
         working-directory: kernel
         run: |
           git clone https://github.com/bntheq/QSU.git KernelSU
-          git -C KernelSU checkout --detach afd8eda29017e92284a4edb20adebebf8bc78157
+          git -C KernelSU checkout --detach 9e54f86cf760ec957450370b6eb2be863d62c0a3
           ln -s ../KernelSU/kernel drivers/kernelsu
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+      - name: Check non-GKI source prerequisites
+        working-directory: kernel
+        run: |
+          set -eu
+          if git -C KernelSU grep -n inode_doinit_with_dentry -- 'kernel/*.c' 'kernel/*.h' ':!kernel/feature/selinux_hide/**'; then
+            echo "::error::Unexpected dependency on a private SELinux symbol"
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          requirements = {'fs/exec.c':['ksu_handle_execveat'], 'fs/open.c':['ksu_handle_faccessat'], 'fs/stat.c':['ksu_handle_stat','ksu_handle_newfstat_ret','ksu_handle_fstat64_ret'], 'kernel/reboot.c':['ksu_handle_sys_reboot']}
+          missing = []
+          for path, names in requirements.items():
+              source = Path(path).read_text()
+              for symbol in names:
+                  if symbol not in source:
+                      missing.append(path+' / '+symbol)
+          if missing:
+              for item in missing: print('::error::Missing non-GKI driver interface: '+item)
+              raise SystemExit(1)
+          PY
       - name: Toolchains
         run: |
           mkdir -p clang gcc32
