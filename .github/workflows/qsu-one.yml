@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: bntheq/QSU
-          ref: 9e54f86cf760ec957450370b6eb2be863d62c0a3
+          ref: 46ec17a3caaaad43c875410bf9cf970a09de8cc2
           persist-credentials: false
           fetch-depth: 0
       - name: Recovery tests
@@ -70,10 +70,29 @@ jobs:
         working-directory: kernel
         run: |
           git clone https://github.com/bntheq/QSU.git KernelSU
-          git -C KernelSU checkout --detach 9e54f86cf760ec957450370b6eb2be863d62c0a3
+          git -C KernelSU checkout --detach 46ec17a3caaaad43c875410bf9cf970a09de8cc2
           ln -s ../KernelSU/kernel drivers/kernelsu
           grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
           grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+      - name: Apply pinned manual integration
+        working-directory: kernel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip() == '8132efb8bee8b12889a16218cc240aa8ba4c7d93'
+          edits = [["fs/exec.c","static int __do_execve_file(int fd, struct filename *filename,","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,\n\t\tvoid *argv, void *envp, int *flags);\nextern int ksu_handle_post_execveat(int *fd, struct filename **filename_ptr,\n\t\tvoid *argv, void *envp, int *flags, int *retval);\n#endif\n\nstatic int __do_execve_file(int fd, struct filename *filename,"],["fs/exec.c","\tif (IS_ERR(filename))\n\t\treturn PTR_ERR(filename);\n\n\t/*\n\t * We move the actual failure","\tif (IS_ERR(filename))\n\t\treturn PTR_ERR(filename);\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (filename)\n\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n#endif\n\n\t/*\n\t * We move the actual failure"],["fs/exec.c","\tif (filename)\n\t\tputname(filename);\n\tif (displaced)\n\t\tput_files_struct(displaced);\n\treturn retval;","\tif (displaced)\n\t\tput_files_struct(displaced);\n\tgoto out_ret;"],["fs/exec.c","out_ret:\n\tif (filename)\n\t\tputname(filename);\n\treturn retval;","out_ret:\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (filename)\n\t\tksu_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval);\n#endif\n\tif (filename)\n\t\tputname(filename);\n\treturn retval;"],["fs/open.c","SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,\n\t\tint *mode, int *flags);\n#endif\n\nSYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)"],["fs/open.c","\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n\n\tif (mode & ~S_IRWXO)","\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif\n\n\tif (mode & ~S_IRWXO)"],["fs/stat.c","#if !defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_SYS_NEWFSTATAT)\nSYSCALL_DEFINE4(newfstatat","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\nextern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);\n#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)\nextern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);\n#endif\n#endif\n\n#if !defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_SYS_NEWFSTATAT)\nSYSCALL_DEFINE4(newfstatat"],["fs/stat.c","SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,\n\t\tstruct stat __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n","SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,\n\t\tstruct stat __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(&dfd, &filename, &flag);\n#endif\n\n"],["fs/stat.c","SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,\n\t\tstruct stat64 __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n","SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,\n\t\tstruct stat64 __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(&dfd, &filename, &flag);\n#endif\n\n"],["fs/stat.c","SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat(&stat, statbuf);\n\n\treturn error;","SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat(&stat, statbuf);\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (!error)\n\t\tksu_handle_newfstat_ret(&fd, &statbuf);\n#endif\n\n\treturn error;"],["fs/stat.c","SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat64(&stat, statbuf);\n\n\treturn error;","SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat64(&stat, statbuf);\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (!error)\n\t\tksu_handle_fstat64_ret(&fd, &statbuf);\n#endif\n\n\treturn error;"],["kernel/reboot.c","SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n#endif\n\nSYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,"],["kernel/reboot.c","\tint ret = 0;\n\n\t/* We only trust the superuser with rebooting the system. */","\tint ret = 0;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n\n\t/* We only trust the superuser with rebooting the system. */"]]
+          changed = {}
+          for path, old, new in edits:
+              source = changed.get(path, Path(path).read_text())
+              if source.count(old) != 1:
+                  raise SystemExit('Unexpected source anchor: '+path)
+              changed[path] = source.replace(old, new, 1)
+          for path, source in changed.items():
+              Path(path).write_text(source)
+              print('Integrated documented manual interface: '+path)
+          PY
+          git diff --check
       - name: Check non-GKI source prerequisites
         working-directory: kernel
         run: |
@@ -84,7 +103,7 @@ jobs:
           fi
           python3 - <<'PY'
           from pathlib import Path
-          requirements = {'fs/exec.c':['ksu_handle_execveat'], 'fs/open.c':['ksu_handle_faccessat'], 'fs/stat.c':['ksu_handle_stat','ksu_handle_newfstat_ret','ksu_handle_fstat64_ret'], 'kernel/reboot.c':['ksu_handle_sys_reboot']}
+          requirements = {'fs/exec.c':['ksu_handle_execveat','ksu_handle_post_execveat'], 'fs/open.c':['ksu_handle_faccessat'], 'fs/stat.c':['ksu_handle_stat','ksu_handle_newfstat_ret','ksu_handle_fstat64_ret'], 'kernel/reboot.c':['ksu_handle_sys_reboot']}
           missing = []
           for path, names in requirements.items():
               source = Path(path).read_text()
@@ -129,7 +148,7 @@ jobs:
             --enable MEMCG_SWAP_ENABLED \
             --enable IKCONFIG \
             --enable IKCONFIG_PROC \
-            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS
+            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_DEBUG --disable KSU_DISABLE_MANAGER --disable KSU_DISABLE_POLICY
 
           make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
 
