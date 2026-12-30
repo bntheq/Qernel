@@ -1,0 +1,482 @@
+name: Prepare local Qernel build environment
+on:
+  push:
+    branches: [qsu-release-build]
+    paths: [.github/workflows/offline-build-context.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      KSU_MANAGER_PACKAGE: com.bntheq.qsu
+      KSU_EXPECTED_SIZE: '759'
+      KSU_EXPECTED_HASH: 7276c95e7dfe23db9db5eb30cb1d017538b6e8f0a128a51aef97dd85227ead9f
+
+    steps:
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bc bison flex m4 build-essential libssl-dev libelf-dev libdw-dev cpio rsync dwarves device-tree-compiler zstd lz4
+
+      - name: Kernel Source
+        run: |
+          git init kernel
+          cd kernel
+          git remote add origin https://github.com/Fox-Prjkt/msm-4.14.git
+          git fetch --depth=1 origin 8132efb8bee8b12889a16218cc240aa8ba4c7d93
+          git checkout --detach FETCH_HEAD
+
+      - name: Stage pinned QSU driver
+        working-directory: kernel
+        run: |
+          git clone https://github.com/bntheq/QSU.git KernelSU
+          git -C KernelSU checkout --detach 80c2740f8d60349aaddd4183f6c2bcaecbab7979
+          ln -s ../KernelSU/kernel drivers/kernelsu
+          grep -q 'kernelsu/' drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+      - name: Apply pinned manual integration
+        working-directory: kernel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          assert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip() == '8132efb8bee8b12889a16218cc240aa8ba4c7d93'
+          edits = [["fs/exec.c","static int __do_execve_file(int fd, struct filename *filename,","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,\n\t\tvoid *argv, void *envp, int *flags);\nextern int ksu_handle_post_execveat(int *fd, struct filename **filename_ptr,\n\t\tvoid *argv, void *envp, int *flags, int *retval);\n#endif\n\nstatic int __do_execve_file(int fd, struct filename *filename,"],["fs/exec.c","\tif (IS_ERR(filename))\n\t\treturn PTR_ERR(filename);\n\n\t/*\n\t * We move the actual failure","\tif (IS_ERR(filename))\n\t\treturn PTR_ERR(filename);\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (filename)\n\t\tksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);\n#endif\n\n\t/*\n\t * We move the actual failure"],["fs/exec.c","\tif (filename)\n\t\tputname(filename);\n\tif (displaced)\n\t\tput_files_struct(displaced);\n\treturn retval;","\tif (displaced)\n\t\tput_files_struct(displaced);\n\tgoto out_ret;"],["fs/exec.c","out_ret:\n\tif (filename)\n\t\tputname(filename);\n\treturn retval;","out_ret:\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (filename)\n\t\tksu_handle_post_execveat(&fd, &filename, &argv, &envp, &flags, &retval);\n#endif\n\tif (filename)\n\t\tputname(filename);\n\treturn retval;"],["fs/open.c","SYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_faccessat(int *dfd, const char __user **filename_user,\n\t\tint *mode, int *flags);\n#endif\n\nSYSCALL_DEFINE3(faccessat, int, dfd, const char __user *, filename, int, mode)"],["fs/open.c","\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n\n\tif (mode & ~S_IRWXO)","\tunsigned int lookup_flags = LOOKUP_FOLLOW;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_faccessat(&dfd, &filename, &mode, NULL);\n#endif\n\n\tif (mode & ~S_IRWXO)"],["fs/stat.c","#if !defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_SYS_NEWFSTATAT)\nSYSCALL_DEFINE4(newfstatat","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags);\nextern void ksu_handle_newfstat_ret(unsigned int *fd, struct stat __user **statbuf_ptr);\n#if defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_COMPAT_STAT64)\nextern void ksu_handle_fstat64_ret(unsigned long *fd, struct stat64 __user **statbuf_ptr);\n#endif\n#endif\n\n#if !defined(__ARCH_WANT_STAT64) || defined(__ARCH_WANT_SYS_NEWFSTATAT)\nSYSCALL_DEFINE4(newfstatat"],["fs/stat.c","SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,\n\t\tstruct stat __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n","SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,\n\t\tstruct stat __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(&dfd, &filename, &flag);\n#endif\n\n"],["fs/stat.c","SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,\n\t\tstruct stat64 __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n","SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,\n\t\tstruct stat64 __user *, statbuf, int, flag)\n{\n\tstruct kstat stat;\n\tint error;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_stat(&dfd, &filename, &flag);\n#endif\n\n"],["fs/stat.c","SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat(&stat, statbuf);\n\n\treturn error;","SYSCALL_DEFINE2(newfstat, unsigned int, fd, struct stat __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat(&stat, statbuf);\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (!error)\n\t\tksu_handle_newfstat_ret(&fd, &statbuf);\n#endif\n\n\treturn error;"],["fs/stat.c","SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat64(&stat, statbuf);\n\n\treturn error;","SYSCALL_DEFINE2(fstat64, unsigned long, fd, struct stat64 __user *, statbuf)\n{\n\tstruct kstat stat;\n\tint error = vfs_fstat(fd, &stat);\n\n\tif (!error)\n\t\terror = cp_new_stat64(&stat, statbuf);\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tif (!error)\n\t\tksu_handle_fstat64_ret(&fd, &statbuf);\n#endif\n\n\treturn error;"],["kernel/reboot.c","SYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,","#ifdef CONFIG_KSU_MANUAL_HOOK\nextern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);\n#endif\n\nSYSCALL_DEFINE4(reboot, int, magic1, int, magic2, unsigned int, cmd,"],["kernel/reboot.c","\tint ret = 0;\n\n\t/* We only trust the superuser with rebooting the system. */","\tint ret = 0;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n\n\t/* We only trust the superuser with rebooting the system. */"],["include/linux/cpu_input_boost.h","#define zygote_boost_duration 0\n#define cgroup_boost_duration 0\n#define reclaim_boost_duration 0","/* Disabled boost values remain zero, but must be addressable by READ_ONCE. */\nstatic const unsigned int zygote_boost_duration __maybe_unused = 0;\nstatic const unsigned int cgroup_boost_duration __maybe_unused = 0;\nstatic const unsigned int reclaim_boost_duration __maybe_unused = 0;"],["kernel/cgroup/cpuset.c","static ssize_t cpuset_write_resmask_assist(struct kernfs_open_file *of,\n\t\t\t\t\t   struct cs_target tgt, size_t nbytes,\n\t\t\t\t\t   loff_t off)\n{\n\tpr_info(\"cpuset_assist: setting %s to %s\\n\", tgt.name, tgt.cpus);\n\treturn cpuset_write_resmask(of, tgt.cpus, nbytes, off);\n}","#ifdef CONFIG_CPUSET_ASSIST\nstatic ssize_t cpuset_write_resmask_assist(struct kernfs_open_file *of,\n\t\t\t\t\t   struct cs_target tgt, size_t nbytes,\n\t\t\t\t\t   loff_t off)\n{\n\tpr_info(\"cpuset_assist: setting %s to %s\\n\", tgt.name, tgt.cpus);\n\treturn cpuset_write_resmask(of, tgt.cpus, nbytes, off);\n}\n#endif"],["block/mq-deadline.c","static struct request *__dd_dispatch_request(struct deadline_data *dd)\n{\n\tstruct deadline_data *dd = hctx->queue->elevator->elevator_data;","static struct request *__dd_dispatch_request(struct deadline_data *dd)\n{"],["kernel/sched/tune.c","\t\t.write_s64 = boost_write_wrapper,","#ifdef CONFIG_STUNE_ASSIST\n\t\t.write_s64 = boost_write_wrapper,\n#else\n\t\t.write_s64 = boost_write,\n#endif"],["kernel/sched/tune.c","\t\t.write_u64 = prefer_idle_write_wrapper,","#ifdef CONFIG_STUNE_ASSIST\n\t\t.write_u64 = prefer_idle_write_wrapper,\n#else\n\t\t.write_u64 = prefer_idle_write,\n#endif"],["drivers/block/zram/zram_drv.c","\tbdev = zram->bdev;\n\tblkdev_put(bdev, zram);","\tbdev = zram->bdev;\n\tblkdev_put(bdev, FMODE_READ | FMODE_WRITE);"],["drivers/block/zram/zram_drv.c","\tbdev = blkdev_get_by_dev(inode->i_rdev, BLK_OPEN_READ | BLK_OPEN_WRITE,\n\t\t\t\t zram, NULL);","\tbdev = blkdev_get_by_dev(inode->i_rdev, FMODE_READ | FMODE_WRITE,\n\t\t\t\t zram);"],["drivers/block/zram/zram_drv.c","\tif (bdev)\n\t\tblkdev_put(bdev, zram);","\tif (bdev)\n\t\tblkdev_put(bdev, FMODE_READ | FMODE_WRITE);"],["drivers/block/zram/zram_drv.c","static void read_from_bdev_async(struct zram *zram, struct page *page,","static int read_from_bdev_async(struct zram *zram, struct page *page,"],["drivers/block/zram/zram_drv.c","\tbio = bio_alloc(zram->bdev, 1, parent->bi_opf, GFP_NOIO);\n\tbio->bi_iter.bi_sector","\tbio = bio_alloc(GFP_NOIO, 1);\n\tif (!bio)\n\t\treturn -ENOMEM;\n\tbio_set_dev(bio, zram->bdev);\n\tbio->bi_opf = parent->bi_opf;\n\tbio->bi_iter.bi_sector"],["drivers/block/zram/zram_drv.c","\tbio_chain(bio, parent);\n\tsubmit_bio(bio);\n}","\tbio_chain(bio, parent);\n\tsubmit_bio(bio);\n\treturn 0;\n}"],["drivers/block/zram/zram_drv.c","\t\tbio_init(&bio, zram->bdev, &bio_vec, 1,\n\t\t\t REQ_OP_WRITE | REQ_SYNC);","\t\tbio_init(&bio, &bio_vec, 1);\n\t\tbio_set_dev(&bio, zram->bdev);\n\t\tbio.bi_opf = REQ_OP_WRITE | REQ_SYNC;"],["drivers/block/zram/zram_drv.c","\t\terr = submit_bio_wait(&bio);\n\t\tif (err)","\t\terr = submit_bio_wait(&bio);\n\t\tbio_uninit(&bio);\n\t\tif (err)"],["drivers/block/zram/zram_drv.c","\tbio_init(&bio, zw->zram->bdev, &bv, 1, REQ_OP_READ);","\tbio_init(&bio, &bv, 1);\n\tbio_set_dev(&bio, zw->zram->bdev);\n\tbio.bi_opf = REQ_OP_READ;"],["drivers/block/zram/zram_drv.c","\tzw->error = submit_bio_wait(&bio);\n}","\tzw->error = submit_bio_wait(&bio);\n\tbio_uninit(&bio);\n}"],["drivers/block/zram/zram_drv.c","\tread_from_bdev_async(zram, page, entry, parent);\n\treturn 0;","\treturn read_from_bdev_async(zram, page, entry, parent);"],["drivers/block/zram/Makefile","zram-$(CONFIG_ZRAM_BACKEND_LZO)\t\t+= backend_lzorle.o backend_lzo.o","zram-$(CONFIG_ZRAM_BACKEND_LZO)\t\t+= backend_lzo.o"],["drivers/block/zram/zcomp.c","#include \"backend_lzorle.h\"\n",""],["drivers/block/zram/zcomp.c","\t&backend_lzorle,\n",""],["drivers/block/zram/Kconfig","bool \"lzo and lzo-rle compression support\" if !ZRAM_BACKEND_FORCE_LZO","bool \"lzo compression support\" if !ZRAM_BACKEND_FORCE_LZO"],["drivers/block/zram/Kconfig","default ZRAM_DEF_COMP_LZORLE","default ZRAM_DEF_COMP_LZO"],["drivers/block/zram/Kconfig","config ZRAM_DEF_COMP_LZORLE\n\tbool \"lzo-rle\"\n\tdepends on ZRAM_BACKEND_LZO\n\n",""],["drivers/block/zram/Kconfig","\tdefault \"lzo-rle\" if ZRAM_DEF_COMP_LZORLE\n",""]]
+          changed = {}
+          for path, old, new in edits:
+              source = changed.get(path, Path(path).read_text())
+              if source.count(old) != 1:
+                  raise SystemExit('Unexpected source anchor: '+path)
+              changed[path] = source.replace(old, new, 1)
+          for path, source in changed.items():
+              Path(path).write_text(source)
+              print('Integrated documented manual interface: '+path)
+          PY
+          git diff --check
+      - name: Check non-GKI source prerequisites
+        working-directory: kernel
+        run: |
+          set -eu
+          if git -C KernelSU grep -n inode_doinit_with_dentry -- 'kernel/*.c' 'kernel/*.h' ':!kernel/feature/selinux_hide/**'; then
+            echo "::error::Unexpected dependency on a private SELinux symbol"
+            exit 1
+          fi
+          python3 - <<'PY'
+          from pathlib import Path
+          requirements = {'fs/exec.c':['ksu_handle_execveat','ksu_handle_post_execveat'], 'fs/open.c':['ksu_handle_faccessat'], 'fs/stat.c':['ksu_handle_stat','ksu_handle_newfstat_ret','ksu_handle_fstat64_ret'], 'kernel/reboot.c':['ksu_handle_sys_reboot']}
+          missing = []
+          for path, names in requirements.items():
+              source = Path(path).read_text()
+              for symbol in names:
+                  if symbol not in source:
+                      missing.append(path+' / '+symbol)
+          if missing:
+              for item in missing: print('::error::Missing non-GKI driver interface: '+item)
+              raise SystemExit(1)
+          PY
+      - uses: actions/cache/restore@v4
+        id: toolchain-cache
+        with:
+          path: |
+            clang
+            gcc32
+          key: qernel-clang-r614150-foxgcc17-v1-ubuntu24
+      - name: Toolchains
+        run: |
+          mkdir -p clang gcc32
+
+          if [ ! -x clang/bin/clang ]; then
+          curl -fL --retry 3 \
+            https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r614150.tar.gz \
+            | tar -xz -C clang
+          fi
+
+          if [ ! -x gcc32/bin/arm-eabi-gcc ]; then
+          curl -fL --retry 3 \
+            https://github.com/FoxMiko-Labs/Fox-GCC/releases/download/v17.0-20260822/FoxGCC-17-arm-20260822.tar.zst \
+            | tar --zstd -x -C gcc32 --strip-components=1
+          fi
+
+          echo "$PWD/clang/bin" >> "$GITHUB_PATH"
+          echo "$PWD/gcc32/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/cache/save@v4
+        if: steps.toolchain-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            clang
+            gcc32
+          key: qernel-clang-r614150-foxgcc17-v1-ubuntu24
+      - name: Configure Qernel
+        working-directory: kernel
+        run: |
+          clang --version
+
+          sed -i 's|arch/arm64/configs/vendor/surya-stock_defconfig FORCE|$(KCONFIG_CONFIG) FORCE|' kernel/Makefile
+
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 vendor/surya-stock_defconfig
+
+          scripts/config --file out/.config \
+            --set-str LOCALVERSION "-Qernel" \
+            --disable LOCALVERSION_AUTO \
+            --enable PSI \
+            --disable PSI_DEFAULT_DISABLED \
+            --enable MEMCG \
+            --enable MEMCG_SWAP \
+            --enable MEMCG_SWAP_ENABLED \
+            --disable SECURITY_SMACK \
+            --enable IKCONFIG \
+            --enable IKCONFIG_PROC \
+            --enable KSU --enable KSU_MANUAL_HOOK --disable KSU_TRACEPOINT_HOOK --disable KSU_SUSFS --disable KSU_DEBUG --disable KSU_DISABLE_MANAGER --disable KSU_DISABLE_POLICY --disable KSU_MULTI_MANAGER_SUPPORT --enable QSU_EXCLUSIVE_MANAGER \
+            --set-str KSU_FULL_NAME_FORMAT 'QSU-X1-%COMMIT_SHA%'
+
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+
+          for feature in KSU KSU_MANUAL_HOOK QSU_EXCLUSIVE_MANAGER PSI MEMCG MEMCG_SWAP MEMCG_SWAP_ENABLED IKCONFIG_PROC SCHED_WALT MODULES MODVERSIONS MODULE_SIG_FORCE SECURITY_SELINUX DEFAULT_SECURITY_SELINUX; do
+            grep -x "CONFIG_${feature}=y" out/.config
+          done
+
+          grep -x '# CONFIG_PSI_DEFAULT_DISABLED is not set' out/.config
+          grep -x '# CONFIG_KSU_MULTI_MANAGER_SUPPORT is not set' out/.config
+          ! grep -qx 'CONFIG_ANDROID_SIMPLE_LMK=y' out/.config
+
+
+      - name: Export source, compiler and host-tool context for local compilation
+        run: |
+          set -euo pipefail
+          mkdir -p export/portable/bin export/portable/libexec export/portable/lib export/portable/share bundle
+          for tool in bc bison flex m4 cpio rsync dtc pahole lz4; do
+            p=$(command -v "$tool")
+            cp -L "$p" "export/portable/libexec/$tool"
+            ldd "$p" | awk '/=> \// {print $3}' | while read -r lib; do
+              case "$(basename "$lib")" in libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|libgcc_s.so.*|libstdc++.so.*) continue;; esac
+              cp -L "$lib" export/portable/lib/
+            done
+            cat > "export/portable/bin/$tool" <<'SH'
+          #!/bin/sh
+          root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+          export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          export BISON_PKGDATADIR="$root/share/bison"
+          exec "$root/libexec/$(basename "$0")" "$@"
+          SH
+            chmod +x "export/portable/bin/$tool"
+          done
+          cp -a /usr/share/bison export/portable/share/bison
+          cp kernel/out/.config export/reference.config
+          git -C kernel rev-parse HEAD > export/kernel-source.txt
+          git -C kernel/KernelSU rev-parse HEAD > export/qsu-source.txt
+          cat > export/build-local.sh <<'SH'
+          #!/bin/bash
+          set -euo pipefail
+          root=$(cd -- "$(dirname -- "$0")" && pwd)
+          export PATH="$root/portable/bin:$root/clang/bin:$root/gcc32/bin:$PATH"
+          export KSU_MANAGER_PACKAGE=com.bntheq.qsu
+          export KSU_EXPECTED_SIZE=759
+          export KSU_EXPECTED_HASH=7276c95e7dfe23db9db5eb30cb1d017538b6e8f0a128a51aef97dd85227ead9f
+          cd "$root/kernel"
+          mkdir -p out
+          if [ ! -f out/.config ]; then cp ../reference.config out/.config; fi
+          make O=out ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1 olddefconfig
+          make -k -j"${BUILD_JOBS:-4}" O=out ARCH=arm64 CC=clang LD=ld.lld LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-eabi-
+          SH
+          chmod +x export/build-local.sh
+          mv kernel clang gcc32 export/
+          rm -rf export/kernel/out
+          # Use a single deterministic archive split into size-bounded parts
+          # so the local executor never needs public source-network access.
+          tar -C export -I 'zstd -T2 -3' -cf bundle/Qernel-context.tar.zst .
+          (cd bundle && sha256sum Qernel-context.tar.zst > manifest.txt)
+          split -b 64m -d -a 2 bundle/Qernel-context.tar.zst bundle/context.part-
+          rm bundle/Qernel-context.tar.zst
+          (cd bundle && sha256sum context.part-* >> manifest.txt)
+          count=$(find bundle -name 'context.part-*' | wc -l)
+          echo "Created $count context parts"
+          test "$count" -le 40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qernel-offline-context-manifest
+          path: bundle/manifest.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-00') != ''
+        with:
+          name: Qernel-context-part-00
+          path: bundle/context.part-00
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-01') != ''
+        with:
+          name: Qernel-context-part-01
+          path: bundle/context.part-01
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-02') != ''
+        with:
+          name: Qernel-context-part-02
+          path: bundle/context.part-02
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-03') != ''
+        with:
+          name: Qernel-context-part-03
+          path: bundle/context.part-03
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-04') != ''
+        with:
+          name: Qernel-context-part-04
+          path: bundle/context.part-04
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-05') != ''
+        with:
+          name: Qernel-context-part-05
+          path: bundle/context.part-05
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-06') != ''
+        with:
+          name: Qernel-context-part-06
+          path: bundle/context.part-06
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-07') != ''
+        with:
+          name: Qernel-context-part-07
+          path: bundle/context.part-07
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-08') != ''
+        with:
+          name: Qernel-context-part-08
+          path: bundle/context.part-08
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-09') != ''
+        with:
+          name: Qernel-context-part-09
+          path: bundle/context.part-09
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-10') != ''
+        with:
+          name: Qernel-context-part-10
+          path: bundle/context.part-10
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-11') != ''
+        with:
+          name: Qernel-context-part-11
+          path: bundle/context.part-11
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-12') != ''
+        with:
+          name: Qernel-context-part-12
+          path: bundle/context.part-12
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-13') != ''
+        with:
+          name: Qernel-context-part-13
+          path: bundle/context.part-13
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-14') != ''
+        with:
+          name: Qernel-context-part-14
+          path: bundle/context.part-14
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-15') != ''
+        with:
+          name: Qernel-context-part-15
+          path: bundle/context.part-15
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-16') != ''
+        with:
+          name: Qernel-context-part-16
+          path: bundle/context.part-16
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-17') != ''
+        with:
+          name: Qernel-context-part-17
+          path: bundle/context.part-17
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-18') != ''
+        with:
+          name: Qernel-context-part-18
+          path: bundle/context.part-18
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-19') != ''
+        with:
+          name: Qernel-context-part-19
+          path: bundle/context.part-19
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-20') != ''
+        with:
+          name: Qernel-context-part-20
+          path: bundle/context.part-20
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-21') != ''
+        with:
+          name: Qernel-context-part-21
+          path: bundle/context.part-21
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-22') != ''
+        with:
+          name: Qernel-context-part-22
+          path: bundle/context.part-22
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-23') != ''
+        with:
+          name: Qernel-context-part-23
+          path: bundle/context.part-23
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-24') != ''
+        with:
+          name: Qernel-context-part-24
+          path: bundle/context.part-24
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-25') != ''
+        with:
+          name: Qernel-context-part-25
+          path: bundle/context.part-25
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-26') != ''
+        with:
+          name: Qernel-context-part-26
+          path: bundle/context.part-26
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-27') != ''
+        with:
+          name: Qernel-context-part-27
+          path: bundle/context.part-27
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-28') != ''
+        with:
+          name: Qernel-context-part-28
+          path: bundle/context.part-28
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-29') != ''
+        with:
+          name: Qernel-context-part-29
+          path: bundle/context.part-29
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-30') != ''
+        with:
+          name: Qernel-context-part-30
+          path: bundle/context.part-30
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-31') != ''
+        with:
+          name: Qernel-context-part-31
+          path: bundle/context.part-31
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-32') != ''
+        with:
+          name: Qernel-context-part-32
+          path: bundle/context.part-32
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-33') != ''
+        with:
+          name: Qernel-context-part-33
+          path: bundle/context.part-33
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-34') != ''
+        with:
+          name: Qernel-context-part-34
+          path: bundle/context.part-34
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-35') != ''
+        with:
+          name: Qernel-context-part-35
+          path: bundle/context.part-35
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-36') != ''
+        with:
+          name: Qernel-context-part-36
+          path: bundle/context.part-36
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-37') != ''
+        with:
+          name: Qernel-context-part-37
+          path: bundle/context.part-37
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-38') != ''
+        with:
+          name: Qernel-context-part-38
+          path: bundle/context.part-38
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('bundle/context.part-39') != ''
+        with:
+          name: Qernel-context-part-39
+          path: bundle/context.part-39
+          compression-level: 0
+          if-no-files-found: error
